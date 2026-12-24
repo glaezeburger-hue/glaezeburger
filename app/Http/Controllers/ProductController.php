@@ -9,6 +9,7 @@ use App\Models\RawMaterial;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
@@ -19,12 +20,15 @@ class ProductController extends Controller
     {
         $query = Product::with(['category', 'rawMaterials', 'variationGroups', 'addons']);
 
-        if ($request->has('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%')
-                  ->orWhere('sku', 'like', '%' . $request->search . '%');
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', '%' . $search . '%')
+                  ->orWhere('sku', 'like', '%' . $search . '%');
+            });
         }
 
-        if ($request->has('category_id') && $request->category_id != '') {
+        if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
 
@@ -45,15 +49,26 @@ class ProductController extends Controller
      */
     public function store(Request $request)
     {
+        $branchId = (int) session('current_branch_id');
+
         $validated = $request->validate([
             'category_id' => 'required|exists:categories,id',
-            'name' => 'required|string|max:255|unique:products,name,NULL,id,branch_id,' . session('current_branch_id'),
-            'sku' => 'required|string|unique:products,sku,NULL,id,branch_id,' . session('current_branch_id'),
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('products', 'name')->where('branch_id', $branchId)->whereNull('deleted_at'),
+            ],
+            'sku' => [
+                'required',
+                'string',
+                Rule::unique('products', 'sku')->where('branch_id', $branchId)->whereNull('deleted_at'),
+            ],
             'description' => 'nullable|string',
             'cost_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
             'stock' => 'nullable|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
             'is_active' => 'boolean',
             'is_recipe_based' => 'boolean',
             'ingredients' => 'nullable|array',
@@ -64,6 +79,33 @@ class ProductController extends Controller
             'addons' => 'nullable|array',
             'addons.*' => 'exists:addons,id',
         ]);
+
+        // Guard against MySQL composite UNIQUE(sku, branch_id) / UNIQUE(slug, branch_id) colliding with soft-deleted rows
+        $slug = Str::slug($validated['name']);
+        $trashedConflict = Product::withoutGlobalScopes()
+            ->onlyTrashed()
+            ->where('branch_id', $branchId)
+            ->where(function ($q) use ($validated, $slug) {
+                $q->where('sku', $validated['sku'])
+                  ->orWhere('slug', $slug);
+            })
+            ->first();
+
+        if ($trashedConflict) {
+            return back()->withInput()->with('error', "SKU atau nama/slug bentrok dengan produk yang sudah dihapus ('{$trashedConflict->name}', SKU: {$trashedConflict->sku}). Gunakan SKU/nama lain atau pulihkan produk tersebut.");
+        }
+
+        $activeSlugExists = Product::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('branch_id', $branchId)
+            ->where('slug', $slug)
+            ->exists();
+
+        if ($activeSlugExists) {
+            return back()->withInput()->with('error', "Slug produk '{$slug}' sudah digunakan di cabang ini. Gunakan nama produk yang sedikit berbeda.");
+        }
+
+        $validated['slug'] = $slug;
 
         if ($request->hasFile('image')) {
             $validated['image_path'] = $request->file('image')->store('products', 'public');
@@ -126,15 +168,26 @@ class ProductController extends Controller
      */
     public function update(Request $request, Product $product)
     {
+        $branchId = (int) session('current_branch_id');
+
         $validated = $request->validate([
             'category_id' => 'required|exists:categories,id',
-            'name' => 'required|string|max:255|unique:products,name,' . $product->id . ',id,branch_id,' . session('current_branch_id'),
-            'sku' => 'required|string|unique:products,sku,' . $product->id . ',id,branch_id,' . session('current_branch_id'),
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('products', 'name')->where('branch_id', $branchId)->whereNull('deleted_at')->ignore($product->id),
+            ],
+            'sku' => [
+                'required',
+                'string',
+                Rule::unique('products', 'sku')->where('branch_id', $branchId)->whereNull('deleted_at')->ignore($product->id),
+            ],
             'description' => 'nullable|string',
             'cost_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
             'stock' => 'nullable|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
             'is_active' => 'boolean',
             'is_recipe_based' => 'boolean',
             'ingredients' => 'nullable|array',
@@ -145,6 +198,33 @@ class ProductController extends Controller
             'addons' => 'nullable|array',
             'addons.*' => 'exists:addons,id',
         ]);
+
+        $slug = Str::slug($validated['name']);
+        $trashedConflict = Product::withoutGlobalScopes()
+            ->onlyTrashed()
+            ->where('branch_id', $branchId)
+            ->where(function ($q) use ($validated, $slug) {
+                $q->where('sku', $validated['sku'])
+                  ->orWhere('slug', $slug);
+            })
+            ->first();
+
+        if ($trashedConflict) {
+            return back()->withInput()->with('error', "SKU atau nama/slug bentrok dengan produk yang sudah dihapus ('{$trashedConflict->name}', SKU: {$trashedConflict->sku}).");
+        }
+
+        $activeSlugExists = Product::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('branch_id', $branchId)
+            ->where('slug', $slug)
+            ->where('id', '!=', $product->id)
+            ->exists();
+
+        if ($activeSlugExists) {
+            return back()->withInput()->with('error', "Slug produk '{$slug}' sudah digunakan di cabang ini. Gunakan nama produk yang sedikit berbeda.");
+        }
+
+        $validated['slug'] = $slug;
 
         if ($request->hasFile('image')) {
             // Delete old image
@@ -244,20 +324,33 @@ class ProductController extends Controller
             return back()->with('error', 'Cannot duplicate product to the same branch.');
         }
 
-        // Check if SKU already exists in target branch
+        // Check if SKU or slug already exists in target branch (including soft-deleted rows)
         $existingProduct = Product::withoutGlobalScopes()
+            ->withTrashed()
             ->where('branch_id', $targetBranchId)
-            ->where('sku', $product->sku)
+            ->where(function ($q) use ($product) {
+                $q->where('sku', $product->sku)
+                  ->orWhere('slug', $product->slug);
+            })
             ->first();
 
         if ($existingProduct) {
-            return back()->with('error', "A product with SKU {$product->sku} already exists in the target branch.");
+            $status = $existingProduct->trashed() ? ' (status: sudah dihapus / soft-deleted)' : '';
+            return back()->with('error', "Produk dengan SKU {$product->sku} atau slug {$product->slug} sudah ada di cabang tujuan{$status}.");
         }
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($product, $targetBranchId) {
-            // 1. Clone Product
+            // 1. Clone Product (and copy image file so branches never share the same file path)
             $newProduct = $product->replicate();
             $newProduct->branch_id = $targetBranchId;
+
+            if ($product->image_path && Storage::disk('public')->exists($product->image_path)) {
+                $extension = pathinfo($product->image_path, PATHINFO_EXTENSION) ?: 'png';
+                $newImagePath = 'products/' . Str::uuid() . '.' . $extension;
+                Storage::disk('public')->copy($product->image_path, $newImagePath);
+                $newProduct->image_path = $newImagePath;
+            }
+
             $newProduct->save();
 
             // 2. Clone Raw Material Ingredients

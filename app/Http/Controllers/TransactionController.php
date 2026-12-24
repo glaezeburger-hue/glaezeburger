@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\Branch;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
+use App\Support\BranchMaterialResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -199,15 +200,17 @@ class TransactionController extends Controller
             $items = [];
 
             // Custom Timestamp Handling
+            $branchId = (int) session('current_branch_id');
             $timestamp = $request->filled('transaction_date') 
                 ? \Carbon\Carbon::parse($request->transaction_date) 
                 : now();
 
             // Calculate totals and validate stock first
             foreach ($request->cart as $item) {
-                // Load product with ingredients, but bypass branch scope for ingredients 
-                // to get the 'template' recipe. We will then find branch-specific materials by SKU.
-                $product = Product::with('rawMaterials')->lockForUpdate()->find($item['id']);
+                $product = Product::with(['rawMaterials' => fn ($q) => $q->withoutGlobalScopes()])->lockForUpdate()->find($item['id']);
+                if (!$product) {
+                    throw new \Exception("Produk tidak ditemukan pada cabang ini.");
+                }
                 
                 // Calculate Variation Price Modifiers
                 $variationSubtotal = 0;
@@ -217,12 +220,13 @@ class TransactionController extends Controller
                     foreach ($item['variations'] as $groupId => $groupData) {
                         if (isset($groupData['selected']) && is_array($groupData['selected'])) {
                             foreach ($groupData['selected'] as $optionId) {
-                                $option = \App\Models\VariationOption::with('excludedIngredients')->find($optionId);
+                                $option = \App\Models\VariationOption::with(['excludedIngredients' => fn ($q) => $q->withoutGlobalScopes()])->find($optionId);
                                 if ($option) {
                                     $variationSubtotal += $option->price_modifier;
                                     $group = \App\Models\VariationGroup::find($groupId);
                                     
-                                    $excludedIds = $option->excludedIngredients->pluck('id')->toArray();
+                                    $rawExcludedIds = $option->excludedIngredients->pluck('id')->toArray();
+                                    $excludedIds = BranchMaterialResolver::resolveExcludedIds($rawExcludedIds, $branchId);
                                     $itemExcludedIngredients = array_values(array_unique(array_merge($itemExcludedIngredients, $excludedIds)));
 
                                     $selectedVariations[] = [
@@ -248,7 +252,7 @@ class TransactionController extends Controller
                     foreach ($item['addons'] as $addonData) {
                        $addonId = $addonData['id'];
                        $addonQty = (int)$addonData['quantity'];
-                       $addon = \App\Models\Addon::with('rawMaterials')->find($addonId);
+                       $addon = \App\Models\Addon::with(['rawMaterials' => fn ($q) => $q->withoutGlobalScopes()])->find($addonId);
                        if ($addon) {
                            $addonsSubtotal += ($addon->selling_price * $addonQty);
                            $selectedAddons[] = [
@@ -261,14 +265,11 @@ class TransactionController extends Controller
                                'updated_at' => $timestamp,
                            ];
                            
-                           // Check ingredients stock for addon
+                           // Check ingredients stock for addon (resolved by SKU to current branch)
                            foreach ($addon->rawMaterials as $ingredient) {
                                $needed = $ingredient->pivot->quantity * $addonQty * $item['quantity'];
                                
-                               $rawMaterial = \App\Models\RawMaterial::lockForUpdate()->find($ingredient->id);
-                               if (!$rawMaterial) {
-                                   throw new \Exception("Bahan baku '{$ingredient->name}' tidak ditemukan.");
-                               }
+                               $rawMaterial = BranchMaterialResolver::resolve($ingredient, $branchId, true);
 
                                $tempRawMaterialUsage[$rawMaterial->id] = ($tempRawMaterialUsage[$rawMaterial->id] ?? 0) + $needed;
                                
@@ -281,18 +282,15 @@ class TransactionController extends Controller
                 }
 
                 if ($product->is_recipe_based && $product->rawMaterials->isNotEmpty()) {
-                    // Check each raw material has enough stock
+                    // Check each raw material has enough stock (resolved by SKU to current branch)
                     foreach ($product->rawMaterials as $ingredient) {
-                        if (in_array($ingredient->id, $itemExcludedIngredients)) {
+                        $rawMaterial = BranchMaterialResolver::resolve($ingredient, $branchId, true);
+
+                        if (in_array($rawMaterial->id, $itemExcludedIngredients, true)) {
                             continue; // Skip tracking and locking for excluded ingredients
                         }
                         
                         $needed = $ingredient->pivot->quantity * $item['quantity'];
-                        
-                        $rawMaterial = \App\Models\RawMaterial::lockForUpdate()->find($ingredient->id);
-                        if (!$rawMaterial) {
-                            throw new \Exception("Bahan baku '{$ingredient->name}' tidak ditemukan.");
-                        }
                         
                         // Track cumulative usage for this specific material
                         $tempRawMaterialUsage[$rawMaterial->id] = ($tempRawMaterialUsage[$rawMaterial->id] ?? 0) + $needed;
@@ -437,16 +435,13 @@ class TransactionController extends Controller
                     
                     \App\Models\TransactionItemAddon::insert($addonsToInsert);
                     
-                    // Deduct stock for addons
+                    // Deduct stock for addons (resolved by SKU to current branch)
                     foreach ($itemData['addons'] as $addonData) {
-                        $addon = \App\Models\Addon::with('rawMaterials')->find($addonData['addon_id']);
+                        $addon = \App\Models\Addon::with(['rawMaterials' => fn ($q) => $q->withoutGlobalScopes()])->find($addonData['addon_id']);
                         if ($addon && $addon->rawMaterials->isNotEmpty()) {
                             foreach ($addon->rawMaterials as $ingredient) {
-                                $rawMaterial = \App\Models\RawMaterial::find($ingredient->id);
-                                
-                                if ($rawMaterial) {
-                                    $rawMaterial->decrement('stock', $ingredient->pivot->quantity * $addonData['quantity'] * $itemData['quantity']);
-                                }
+                                $rawMaterial = BranchMaterialResolver::resolve($ingredient, $branchId, true);
+                                $rawMaterial->decrement('stock', $ingredient->pivot->quantity * $addonData['quantity'] * $itemData['quantity']);
                             }
                         }
                     }
@@ -463,17 +458,15 @@ class TransactionController extends Controller
                             }
                         }
                     }
+                    $itemExcludedIngredients = BranchMaterialResolver::resolveExcludedIds($itemExcludedIngredients, $branchId);
 
                     foreach ($product->rawMaterials as $ingredient) {
-                        if (in_array($ingredient->id, $itemExcludedIngredients)) {
+                        $rawMaterial = BranchMaterialResolver::resolve($ingredient, $branchId, true);
+                        if (in_array($rawMaterial->id, $itemExcludedIngredients, true)) {
                             continue;
                         }
-                        
-                        $rawMaterial = \App\Models\RawMaterial::find($ingredient->id);
 
-                        if ($rawMaterial) {
-                            $rawMaterial->decrement('stock', $ingredient->pivot->quantity * $itemData['quantity']);
-                        }
+                        $rawMaterial->decrement('stock', $ingredient->pivot->quantity * $itemData['quantity']);
                     }
                 } else {
                     $product->decrement('stock', $itemData['quantity']);
@@ -707,12 +700,14 @@ class TransactionController extends Controller
     public function destroy(Transaction $transaction)
     {
         return DB::transaction(function () use ($transaction) {
-            // 1. Restore Stock if not imported
+            // 1. Restore Stock if not imported (resolved by SKU to the transaction's branch)
+            $txBranchId = (int) $transaction->branch_id;
             if (!$transaction->is_imported) {
                 foreach ($transaction->items as $item) {
                     $product = $item->product;
                     if ($product) {
-                        if ($product->is_recipe_based && $product->rawMaterials->isNotEmpty()) {
+                        $productIngredients = $product->rawMaterials()->withoutGlobalScopes()->get();
+                        if ($product->is_recipe_based && $productIngredients->isNotEmpty()) {
                             $itemExcludedIngredients = [];
                             foreach ($item->variations as $var) {
                                 $arr = $var->excluded_ingredient_ids;
@@ -723,13 +718,14 @@ class TransactionController extends Controller
                                     $itemExcludedIngredients = array_merge($itemExcludedIngredients, $arr);
                                 }
                             }
+                            $itemExcludedIngredients = BranchMaterialResolver::resolveExcludedIds($itemExcludedIngredients, $txBranchId);
 
-                            foreach ($product->rawMaterials as $ingredient) {
-                                if (in_array($ingredient->id, $itemExcludedIngredients)) {
+                            foreach ($productIngredients as $ingredient) {
+                                $rawMaterial = BranchMaterialResolver::resolve($ingredient, $txBranchId, true, true);
+                                if (in_array($rawMaterial->id, $itemExcludedIngredients, true)) {
                                     continue;
                                 }
-                                \App\Models\RawMaterial::where('id', $ingredient->id)
-                                    ->increment('stock', $ingredient->pivot->quantity * $item->quantity);
+                                $rawMaterial->increment('stock', $ingredient->pivot->quantity * $item->quantity);
                             }
                         } else {
                             $product->increment('stock', $item->quantity);
@@ -739,11 +735,11 @@ class TransactionController extends Controller
                     // Restore stock for addons
                     if ($item->addons->isNotEmpty()) {
                         foreach ($item->addons as $addonItem) {
-                            $addon = \App\Models\Addon::with('rawMaterials')->find($addonItem->addon_id);
+                            $addon = \App\Models\Addon::with(['rawMaterials' => fn ($q) => $q->withoutGlobalScopes()])->find($addonItem->addon_id);
                             if ($addon && $addon->rawMaterials->isNotEmpty()) {
                                 foreach ($addon->rawMaterials as $ingredient) {
-                                    \App\Models\RawMaterial::where('id', $ingredient->id)
-                                        ->increment('stock', $ingredient->pivot->quantity * $addonItem->quantity * $item->quantity);
+                                    $rawMaterial = BranchMaterialResolver::resolve($ingredient, $txBranchId, true, true);
+                                    $rawMaterial->increment('stock', $ingredient->pivot->quantity * $addonItem->quantity * $item->quantity);
                                 }
                             }
                         }

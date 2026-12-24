@@ -16,11 +16,14 @@ class UserController extends Controller
      */
     public function index(Request $request)
     {
+        $this->authorize('viewAny', User::class);
+
         $query = User::with('branch');
 
-        // Scope to current branch for non-super_owner
+        // Scope to current branch and exclude super_owner for non-super_owner
         if (!auth()->user()->isSuperOwner()) {
-            $query->where('branch_id', session('current_branch_id'));
+            $query->where('branch_id', auth()->user()->branch_id)
+                  ->where('role', '!=', 'super_owner');
         } elseif ($request->filled('branch_id')) {
             $query->where('branch_id', $request->branch_id);
         }
@@ -53,6 +56,8 @@ class UserController extends Controller
      */
     public function store(UserStoreRequest $request)
     {
+        $this->authorize('create', User::class);
+
         $validated = $request->validated();
         $validated['password'] = Hash::make($validated['password']);
         $validated['status'] = true; // Default to active
@@ -68,6 +73,8 @@ class UserController extends Controller
      */
     public function update(UserUpdateRequest $request, User $user)
     {
+        $this->authorize('update', $user);
+
         $validated = $request->validated();
 
         // Only update password if provided
@@ -78,6 +85,11 @@ class UserController extends Controller
         }
 
         $user->update($validated);
+
+        // Revoke all Sanctum tokens immediately when user is deactivated
+        if (!$user->status) {
+            $user->tokens()->delete();
+        }
 
         return redirect()->route('admin.users.index')
             ->with('success', 'Data user berhasil diperbarui.');
@@ -93,6 +105,10 @@ class UserController extends Controller
             return redirect()->back()->with('error', 'Anda tidak bisa menghapus akun Anda sendiri.');
         }
 
+        $this->authorize('delete', $user);
+
+        // Revoke all Sanctum tokens before soft-deleting
+        $user->tokens()->delete();
         $user->delete();
 
         return redirect()->route('admin.users.index')

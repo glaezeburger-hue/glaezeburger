@@ -96,6 +96,9 @@ Route::middleware(['auth', 'branch'])->group(function () {
 
         // User Management
         Route::resource('users', UserController::class)->names('admin.users');
+
+        // Vouchers (Mutations: owner & super_owner only)
+        Route::resource('vouchers', VoucherController::class)->only(['create', 'store', 'edit', 'update', 'destroy']);
     });
 
     // ==========================================
@@ -125,8 +128,8 @@ Route::middleware(['auth', 'branch'])->group(function () {
         // Raw Materials (Staff can add/update stock)
         Route::resource('raw-materials', RawMaterialController::class)->except(['create', 'edit', 'show']);
 
-        // Vouchers (Staff can access)
-        Route::resource('vouchers', VoucherController::class)->except(['show']);
+        // Vouchers (Staff: view active list & validate in POS only)
+        Route::get('vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
 
         // Cash Register / Shift Management
         Route::get('pos/shift', [CashRegisterController::class, 'index'])->name('pos.shift.index');
