@@ -1,0 +1,20 @@
+{
+	admin off
+	auto_https off
+
+	# Tuned for small POS workload (2-3 devices: cashier + KDS).
+	# Override via Railway env vars FRANKENPHP_NUM_THREADS / FRANKENPHP_MAX_THREADS if needed.
+	frankenphp {
+		num_threads {$FRANKENPHP_NUM_THREADS:2}
+		max_threads {$FRANKENPHP_MAX_THREADS:4}
+		max_wait_time 30s
+	}
+}
+
+:{$PORT:8080} {
+	root * /app/public
+	encode zstd br gzip
+
+	# Healthcheck / Laravel front-controller routing
+	php_server
+}
