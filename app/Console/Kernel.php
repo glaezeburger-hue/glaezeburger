@@ -12,7 +12,10 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        // Auto-expire unpaid QRIS transactions that passed payment_expires_at
+        $schedule->command('qris:expire-pending')
+            ->everyFiveMinutes()
+            ->withoutOverlapping();
     }
 
     /**

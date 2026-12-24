@@ -13,7 +13,19 @@ class VoucherController extends Controller
      */
     public function index()
     {
-        $vouchers = Voucher::with('freeProduct')->latest()->paginate(10);
+        $this->authorize('viewAny', Voucher::class);
+
+        $query = Voucher::with('freeProduct')->latest();
+
+        // Cashiers & legacy kitchen staff only view active, non-expired vouchers
+        if (!auth()->user()->isOwner()) {
+            $query->where('is_active', true)
+                  ->where(function ($q) {
+                      $q->whereNull('valid_until')->orWhere('valid_until', '>=', now());
+                  });
+        }
+
+        $vouchers = $query->paginate(10);
         $products = Product::where('is_active', true)->orderBy('name')->get();
         return view('vouchers.index', compact('vouchers', 'products'));
     }
@@ -23,6 +35,8 @@ class VoucherController extends Controller
      */
     public function store(Request $request)
     {
+        $this->authorize('create', Voucher::class);
+
         $validated = $request->validate([
             'code' => 'required|string|unique:vouchers,code|regex:/^[a-zA-Z0-9\-\_]+$/',
             'reward_type' => 'required|in:percentage,nominal,free_item',
@@ -55,6 +69,8 @@ class VoucherController extends Controller
      */
     public function update(Request $request, Voucher $voucher)
     {
+        $this->authorize('update', $voucher);
+
         $validated = $request->validate([
             'code' => 'required|string|regex:/^[a-zA-Z0-9\-\_]+$/|unique:vouchers,code,' . $voucher->id,
             'reward_type' => 'required|in:percentage,nominal,free_item',
@@ -87,6 +103,8 @@ class VoucherController extends Controller
      */
     public function destroy(Voucher $voucher)
     {
+        $this->authorize('delete', $voucher);
+
         $voucher->delete();
         return redirect()->route('vouchers.index')->with('success', 'Voucher deleted successfully.');
     }
@@ -96,6 +114,8 @@ class VoucherController extends Controller
      */
     public function validateVoucher(Request $request)
     {
+        $this->authorize('apply', Voucher::class);
+
         $request->validate([
             'voucher_code' => 'required|string',
             'cart_subtotal' => 'required|numeric|min:0',

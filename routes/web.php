@@ -27,6 +27,23 @@ use App\Http\Controllers\BranchController;
 |
 */
 
+// Railway production healthcheck endpoint (public, lightweight DB ping)
+Route::get('/up', function () {
+    try {
+        \Illuminate\Support\Facades\DB::connection()->getPdo();
+        return response()->json([
+            'status' => 'ok',
+            'app' => config('app.name'),
+            'timestamp' => now()->setTimezone('Asia/Jakarta')->toIso8601String(),
+        ], 200);
+    } catch (\Throwable $e) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Database connection failed.',
+        ], 503);
+    }
+})->name('health.up');
+
 Route::middleware(['auth', 'branch'])->group(function () {
     
     // ==========================================
@@ -48,7 +65,7 @@ Route::middleware(['auth', 'branch'])->group(function () {
     // SUPER OWNER ONLY ROUTES (Branch Management)
     // ==========================================
     Route::middleware('role:super_owner')->group(function () {
-        Route::resource('branches', BranchController::class)->except(['show']);
+        Route::resource('branches', BranchController::class)->except(['show', 'edit']);
         Route::post('branches/{branch}/toggle', [BranchController::class, 'toggleActive'])->name('branches.toggle');
     });
 
@@ -96,6 +113,9 @@ Route::middleware(['auth', 'branch'])->group(function () {
 
         // User Management
         Route::resource('users', UserController::class)->names('admin.users');
+
+        // Vouchers (Mutations: owner & super_owner only)
+        Route::resource('vouchers', VoucherController::class)->only(['create', 'store', 'edit', 'update', 'destroy']);
     });
 
     // ==========================================
@@ -125,8 +145,8 @@ Route::middleware(['auth', 'branch'])->group(function () {
         // Raw Materials (Staff can add/update stock)
         Route::resource('raw-materials', RawMaterialController::class)->except(['create', 'edit', 'show']);
 
-        // Vouchers (Staff can access)
-        Route::resource('vouchers', VoucherController::class)->except(['show']);
+        // Vouchers (Staff: view active list & validate in POS only)
+        Route::get('vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
 
         // Cash Register / Shift Management
         Route::get('pos/shift', [CashRegisterController::class, 'index'])->name('pos.shift.index');
@@ -136,8 +156,8 @@ Route::middleware(['auth', 'branch'])->group(function () {
         Route::get('pos/shift/summary', [CashRegisterController::class, 'getSummary'])->name('pos.shift.summary');
         Route::post('pos/shift/movement', [CashRegisterController::class, 'addCashMovement'])->name('pos.shift.movement');
         Route::post('pos/shift/close', [CashRegisterController::class, 'closeShift'])->name('pos.shift.close');
+        Route::get('pos/shift/active', [CashRegisterController::class, 'getActiveShift'])->name('pos.shift.active');
         Route::get('pos/shift/{shift}', [CashRegisterController::class, 'show'])->name('pos.shift.show');
-        Route::get('pos/shift/active', [CashRegisterController::class, 'getActiveShift']);
     });
 
 });

@@ -46,14 +46,6 @@ class BranchController extends Controller
     }
 
     /**
-     * Show the form for editing the specified branch.
-     */
-    public function edit(Branch $branch)
-    {
-        return view('branches.edit', compact('branch'));
-    }
-
-    /**
      * Update the specified branch.
      */
     public function update(Request $request, Branch $branch)
@@ -73,6 +65,7 @@ class BranchController extends Controller
         $validated['code'] = strtoupper($validated['code']);
 
         $branch->update($validated);
+        \App\Http\Middleware\SetBranchContext::flushBranchCache($branch->id);
 
         return redirect()->route('branches.index')
             ->with('success', 'Data cabang berhasil diperbarui.');
@@ -90,6 +83,7 @@ class BranchController extends Controller
         }
 
         $branch->update(['is_active' => !$branch->is_active]);
+        \App\Http\Middleware\SetBranchContext::flushBranchCache($branch->id);
 
         $status = $branch->is_active ? 'diaktifkan' : 'dinonaktifkan';
         return redirect()->route('branches.index')
@@ -107,7 +101,9 @@ class BranchController extends Controller
                 ->with('error', 'Cabang ini memiliki data transaksi. Gunakan fitur nonaktifkan sebagai gantinya.');
         }
 
+        $branchId = $branch->id;
         $branch->delete();
+        \App\Http\Middleware\SetBranchContext::flushBranchCache($branchId);
 
         return redirect()->route('branches.index')
             ->with('success', 'Cabang berhasil dihapus.');
