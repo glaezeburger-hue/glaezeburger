@@ -476,12 +476,14 @@ class CheckoutService
                 $voucherModel->increment('used_count');
             }
 
-            $this->audit->log('transaction.created', $transaction, null, [
+            $this->audit->log('transaction.created', $transaction, null, array_filter([
                 'invoice_number' => $transaction->invoice_number,
                 'total_amount' => (float) $transaction->total_amount,
                 'payment_method' => $transaction->payment_method,
                 'order_channel' => $transaction->order_channel,
-            ], $branchId, $userId);
+                'client_created_at' => $payload['client_created_at'] ?? null,
+                'synced_at' => $timestamp->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
+            ], fn ($v) => $v !== null), $branchId, $userId);
 
             return [
                 'transaction' => $transaction->fresh(['items.product', 'items.variations', 'items.addons', 'voucher']),

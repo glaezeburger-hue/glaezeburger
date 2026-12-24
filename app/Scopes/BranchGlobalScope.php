@@ -25,6 +25,16 @@ class BranchGlobalScope implements Scope
     public function apply(Builder $builder, Model $model): void
     {
         $table = $model->getTable();
+
+        // Stateless API branch binding (takes precedence when set by SetApiBranchContext)
+        if (app()->bound('api_branch_id')) {
+            $apiBranchId = app('api_branch_id');
+            if ($apiBranchId !== null) {
+                $builder->where($table . '.branch_id', (int) $apiBranchId);
+            }
+            return;
+        }
+
         $hasSession = app()->bound('session') && session()->isStarted();
         $branchId = $hasSession ? session('current_branch_id') : null;
 

@@ -66,5 +66,7 @@ class Kernel extends HttpKernel
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
         'role' => \App\Http\Middleware\RoleMiddleware::class,
         'branch' => \App\Http\Middleware\SetBranchContext::class,
+        'api.active' => \App\Http\Middleware\EnsureActiveApiUser::class,
+        'api.branch' => \App\Http\Middleware\SetApiBranchContext::class,
     ];
 }
