@@ -136,8 +136,8 @@ Route::middleware(['auth', 'branch'])->group(function () {
         Route::get('pos/shift/summary', [CashRegisterController::class, 'getSummary'])->name('pos.shift.summary');
         Route::post('pos/shift/movement', [CashRegisterController::class, 'addCashMovement'])->name('pos.shift.movement');
         Route::post('pos/shift/close', [CashRegisterController::class, 'closeShift'])->name('pos.shift.close');
+        Route::get('pos/shift/active', [CashRegisterController::class, 'getActiveShift'])->name('pos.shift.active');
         Route::get('pos/shift/{shift}', [CashRegisterController::class, 'show'])->name('pos.shift.show');
-        Route::get('pos/shift/active', [CashRegisterController::class, 'getActiveShift']);
     });
 
 });

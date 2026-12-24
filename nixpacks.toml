@@ -1,12 +1,13 @@
 [phases.setup]
-nixPkgs = ['php82', 'php82Packages.composer', 'nodejs_20', 'npm']
+nixPkgs = ['php82', 'php82Packages.composer', 'nginx', 'nodejs_20', 'npm']
 
 [phases.install]
 dependsOn = ['setup']
 cmds = [
     'composer install --optimize-autoloader --no-dev --no-interaction',
-    'npm install && npm run build',
-    'chmod -R 775 storage bootstrap/cache'
+    'npm ci --no-audit --no-fund && npm run build',
+    'chmod -R 775 storage bootstrap/cache',
+    'chmod +x deploy/start.sh'
 ]
 
 [phases.build]
@@ -14,4 +15,4 @@ dependsOn = ['install']
 cmds = ['php artisan optimize:clear']
 
 [start]
-cmd = "php artisan migrate --force && php artisan optimize && php -S 0.0.0.0:$PORT -t public"
+cmd = "bash deploy/start.sh"
