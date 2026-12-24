@@ -13,15 +13,14 @@ class PosController extends Controller
     /**
      * Display the POS interface.
      */
-    public function index()
+    public function index(\App\Services\ShiftService $shifts)
     {
         if (!session('current_branch_id')) {
             return redirect()->route('dashboard')->with('error', 'Akses Ditolak: Anda harus memilih cabang spesifik di menu atas untuk menggunakan mesin POS, bukan "Semua Cabang".');
         }
 
-        // Load active shift (auto-scoped to current branch via BranchScope trait)
-        $activeShift = \App\Models\CashRegister::where('status', 'open')
-            ->first();
+        // Load latest active shift for current branch via ShiftService
+        $activeShift = $shifts->getActiveShift((int) session('current_branch_id'));
 
         if (!$activeShift) {
             return redirect()->route('pos.shift.index')->with('info', 'Silakan buka shift terlebih dahulu untuk mengakses POS.');
@@ -54,21 +53,38 @@ class PosController extends Controller
     public function generateQris(Request $request, QrisService $qrisService)
     {
         $request->validate([
-            'amount' => 'required|numeric|min:1',
+            'transaction_id' => 'nullable|integer|exists:transactions,id',
+            'amount' => 'required_without:transaction_id|numeric|min:1',
         ]);
 
         try {
-            $qrisString = $qrisService->generateDynamicQris((float) $request->amount);
-            
+            if ($request->filled('transaction_id')) {
+                $transaction = \App\Models\Transaction::findOrFail((int) $request->transaction_id);
+                $charge = $qrisService->createCharge($transaction);
+
+                return response()->json([
+                    'success' => true,
+                    'qris_string' => $charge['qris_string'],
+                    'amount' => $charge['amount'],
+                    'provider' => $charge['provider'],
+                    'expires_at' => $charge['expires_at'],
+                ]);
+            }
+
+            // Legacy fallback (kept temporarily until new SPA frontend takes over)
+            $branchId = session('current_branch_id') ? (int) session('current_branch_id') : null;
+            $qrisString = $qrisService->generateDynamicQris((float) $request->amount, $branchId);
+
             return response()->json([
                 'success' => true,
                 'qris_string' => $qrisString,
-                'amount' => $request->amount
+                'amount' => (float) $request->amount,
+                'provider' => $qrisService->providerCode(),
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage()
+                'message' => $e->getMessage(),
             ], 500);
         }
     }

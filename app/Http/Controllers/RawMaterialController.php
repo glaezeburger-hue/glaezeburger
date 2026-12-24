@@ -86,7 +86,15 @@ class RawMaterialController extends Controller
             'cost_per_unit' => 'required|numeric|min:0',
         ]);
 
+        $costChanged = (float) $rawMaterial->cost_per_unit !== (float) $validated['cost_per_unit'];
         $rawMaterial->update($validated);
+
+        if ($costChanged) {
+            app(\App\Services\HppCalculationService::class)->syncCostsForBranch(
+                (int) $rawMaterial->branch_id,
+                (int) $rawMaterial->id
+            );
+        }
 
         return redirect()->route('raw-materials.index')->with('success', 'Raw material updated successfully.');
     }

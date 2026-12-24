@@ -12,9 +12,14 @@ class CashMovement extends Model
     protected $fillable = [
         'cash_register_id',
         'user_id',
+        'expense_id',
         'type',
         'amount',
-        'reason'
+        'reason',
+    ];
+
+    protected $casts = [
+        'amount' => 'decimal:2',
     ];
 
     public function cashRegister()
@@ -24,6 +29,11 @@ class CashMovement extends Model
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
+    public function expense()
+    {
+        return $this->belongsTo(Expense::class);
     }
 }

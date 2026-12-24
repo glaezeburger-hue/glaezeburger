@@ -68,13 +68,20 @@ class KdsController extends Controller
     /**
      * Mark a transaction as completed ('order_status' = 'Sudah').
      */
-    public function markAsComplete(Transaction $transaction)
+    public function markAsComplete(Transaction $transaction, \App\Services\CheckoutService $checkout)
     {
-        $transaction->update(['order_status' => 'Sudah']);
+        try {
+            $checkout->markOrderComplete($transaction, (int) auth()->id());
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Order marked as complete.'
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Order marked as complete.',
+            ]);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 }
