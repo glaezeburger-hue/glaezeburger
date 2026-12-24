@@ -58,9 +58,25 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
+            'options' => extension_loaded('pdo_mysql') ? (function (): array {
+                $options = [];
+
+                $sslCa = env('MYSQL_ATTR_SSL_CA');
+                if (is_string($sslCa) && $sslCa !== '') {
+                    $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+                }
+
+                $verifyServerCert = env('MYSQL_ATTR_SSL_VERIFY_SERVER_CERT');
+                if ($verifyServerCert !== null && $verifyServerCert !== '') {
+                    $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = filter_var(
+                        $verifyServerCert,
+                        FILTER_VALIDATE_BOOLEAN,
+                        FILTER_NULL_ON_FAILURE
+                    ) ?? true;
+                }
+
+                return $options;
+            })() : [],
         ],
 
         'pgsql' => [
