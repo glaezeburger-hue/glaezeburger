@@ -27,6 +27,23 @@ use App\Http\Controllers\BranchController;
 |
 */
 
+// Railway production healthcheck endpoint (public, lightweight DB ping)
+Route::get('/up', function () {
+    try {
+        \Illuminate\Support\Facades\DB::connection()->getPdo();
+        return response()->json([
+            'status' => 'ok',
+            'app' => config('app.name'),
+            'timestamp' => now()->setTimezone('Asia/Jakarta')->toIso8601String(),
+        ], 200);
+    } catch (\Throwable $e) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Database connection failed.',
+        ], 503);
+    }
+})->name('health.up');
+
 Route::middleware(['auth', 'branch'])->group(function () {
     
     // ==========================================
@@ -48,7 +65,7 @@ Route::middleware(['auth', 'branch'])->group(function () {
     // SUPER OWNER ONLY ROUTES (Branch Management)
     // ==========================================
     Route::middleware('role:super_owner')->group(function () {
-        Route::resource('branches', BranchController::class)->except(['show']);
+        Route::resource('branches', BranchController::class)->except(['show', 'edit']);
         Route::post('branches/{branch}/toggle', [BranchController::class, 'toggleActive'])->name('branches.toggle');
     });
 

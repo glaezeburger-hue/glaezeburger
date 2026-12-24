@@ -46,14 +46,6 @@ class BranchController extends Controller
     }
 
     /**
-     * Show the form for editing the specified branch.
-     */
-    public function edit(Branch $branch)
-    {
-        return view('branches.edit', compact('branch'));
-    }
-
-    /**
      * Update the specified branch.
      */
     public function update(Request $request, Branch $branch)
