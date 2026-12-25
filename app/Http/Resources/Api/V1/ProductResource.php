@@ -29,7 +29,7 @@ class ProductResource extends JsonResource
             'stock' => (float) $this->stock,
             'calculated_stock' => (float) $this->calculated_stock,
             'stock_status' => $this->stock_status,
-            'image_url' => $this->image_path ? asset('storage/' . $this->image_path) : null,
+            'image_url' => \App\Support\MediaStorage::url($this->image_path),
             'variation_groups' => $this->whenLoaded('variationGroups', fn () => $this->variationGroups->map(fn ($g) => [
                 'id' => (int) $g->id,
                 'name' => $g->name,

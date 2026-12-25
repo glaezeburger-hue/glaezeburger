@@ -105,7 +105,7 @@
             variation_groups: item.variation_groups ? item.variation_groups.map(vg => String(vg.id)) : [],
             addons: item.addons ? item.addons.map(a => String(a.id)) : []
         };
-        this.imagePreview = item.image_path ? `/storage/${item.image_path}` : null;
+        this.imagePreview = item.image_url || null;
         this.showModal = true;
     },
     
@@ -235,8 +235,8 @@
                         <td class="px-4 md:px-8 py-5 whitespace-nowrap">
                             <div class="flex items-center">
                                 <div class="h-14 w-14 flex-shrink-0">
-                                    @if($prod->image_path)
-                                        <img class="h-14 w-14 rounded-2xl object-cover border border-gray-100 shadow-sm group-hover:shadow-md transition-shadow" src="{{ asset('storage/' . $prod->image_path) }}" alt="{{ $prod->name }}">
+                                    @if($prod->image_url)
+                                        <img class="h-14 w-14 rounded-2xl object-cover border border-gray-100 shadow-sm group-hover:shadow-md transition-shadow" src="{{ $prod->image_url }}" alt="{{ $prod->name }}">
                                     @else
                                         <div class="h-14 w-14 rounded-2xl bg-gray-50 flex items-center justify-center border border-gray-100 text-gray-300">
                                             <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">

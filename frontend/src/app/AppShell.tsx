@@ -1,0 +1,488 @@
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  BarChart3,
+  ChefHat,
+  Clock,
+  LogOut,
+  Menu,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Printer,
+  ReceiptText,
+  Settings,
+  ShoppingBag,
+  Store,
+  TicketPercent,
+  Wallet,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { cn } from '@/lib/format';
+import { db } from '@/db/schema';
+import { authApi } from '@/api/endpoints';
+import { isOwnerRole, isSuperOwnerRole, useAuthStore } from '@/stores/authStore';
+import { useUiStore } from '@/stores/uiStore';
+import { printerService } from '@/services/printer/bluetoothPrinter';
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof ShoppingBag;
+  ownerOnly?: boolean;
+  mobilePrimary?: boolean;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { to: '/pos', label: 'Kasir', icon: ShoppingBag, mobilePrimary: true },
+  { to: '/kds', label: 'Layar Dapur', icon: ChefHat, mobilePrimary: true },
+  { to: '/orders', label: 'Riwayat Pesanan', icon: ReceiptText, mobilePrimary: true },
+  { to: '/shift', label: 'Shift Kasir', icon: Wallet, mobilePrimary: true },
+  { to: '/inventory', label: 'Bahan Baku', icon: Package },
+  { to: '/reports', label: 'Laporan Keuangan', icon: BarChart3, ownerOnly: true, mobilePrimary: true },
+  { to: '/vouchers', label: 'Voucher', icon: TicketPercent },
+  { to: '/settings', label: 'Pengaturan', icon: Settings },
+];
+
+export function AppShell() {
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const activeBranchId = useAuthStore((s) => s.activeBranchId);
+  const activeBranch = useAuthStore((s) => s.activeBranch);
+  const availableBranches = useAuthStore((s) => s.availableBranches);
+  const setActiveBranch = useAuthStore((s) => s.setActiveBranch);
+  const clearSession = useAuthStore((s) => s.clearSession);
+
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useUiStore((s) => s.toggleSidebar);
+  const mobileMenuOpen = useUiStore((s) => s.mobileMenuOpen);
+  const setMobileMenuOpen = useUiStore((s) => s.setMobileMenuOpen);
+  const isOnline = useUiStore((s) => s.isOnline);
+  const printerConnected = useUiStore((s) => s.printerConnected);
+  const toast = useUiStore((s) => s.toast);
+
+  const [nowDateTimeStr, setNowDateTimeStr] = useState('');
+
+  const pendingQueueCount =
+    useLiveQuery(
+      () => db.offlineOrders.where('status').anyOf(['pending', 'conflict', 'failed']).count(),
+      []
+    ) ?? 0;
+
+  useEffect(() => {
+    const tick = () => {
+      const now = new Date();
+      const datePart = now.toLocaleDateString('id-ID', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Jakarta',
+      });
+      const timePart = now.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Jakarta',
+      });
+      setNowDateTimeStr(`${datePart} • ${timePart}`);
+    };
+    tick();
+    const id = setInterval(tick, 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  const canSeeOwner = isOwnerRole(user);
+  const canSwitchBranch = isSuperOwnerRole(user) && availableBranches.length > 0;
+  const visibleItems = NAV_ITEMS.filter((item) => !item.ownerOnly || canSeeOwner);
+  const mobilePrimaryItems = visibleItems.filter((item) => item.mobilePrimary).slice(0, 5);
+
+  const handleLogout = async () => {
+    try {
+      if (navigator.onLine) await authApi.logout();
+    } catch {
+      // ignore error on logout
+    }
+    clearSession();
+    toast({ type: 'info', title: 'Berhasil keluar', message: 'Sampai jumpa kembali.' });
+    navigate('/login', { replace: true });
+  };
+
+  const handleBranchChange = async (value: string) => {
+    const target: number | 'all' = value === 'all' ? 'all' : Number(value);
+    try {
+      if (navigator.onLine) {
+        const res = await authApi.switchBranch(target);
+        setActiveBranch(target, res.data.branch ?? null);
+      } else {
+        setActiveBranch(target);
+      }
+      toast({
+        type: 'success',
+        title: 'Cabang diperbarui',
+        message: target === 'all' ? 'Mode Semua Cabang aktif.' : 'Konteks cabang berhasil diganti.',
+      });
+    } catch (err) {
+      toast({
+        type: 'error',
+        title: 'Gagal ganti cabang',
+        message: err instanceof Error ? err.message : 'Coba lagi beberapa saat.',
+      });
+    }
+  };
+
+  const handleQuickPrinter = async () => {
+    if (printerConnected) {
+      printerService.disconnect();
+      toast({ type: 'info', title: 'Printer terputus' });
+      return;
+    }
+    const res = await printerService.connect();
+    if (res.success) {
+      toast({ type: 'success', title: 'Printer terhubung', message: res.name });
+    } else {
+      toast({ type: 'warning', title: 'Printer belum terhubung', message: res.error });
+    }
+  };
+
+  return (
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#F8FAFC] text-[#0F172A]">
+      {/* Desktop / Tablet Slim Collapsible Sidebar (TD coffee style) */}
+      <aside
+        className={cn(
+          'hidden md:flex flex-col border-r border-[#E2E8F0] bg-white transition-all duration-150 shrink-0',
+          sidebarCollapsed ? 'w-[72px]' : 'w-[224px]'
+        )}
+      >
+        {/* Brand Header */}
+        <div
+          className={cn(
+            'flex h-16 items-center border-b border-[#E2E8F0]',
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          )}
+        >
+          {!sidebarCollapsed && (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0A56C8] text-white font-bold text-sm">
+                G
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold tracking-tight text-[#0F172A]">
+                  GLÆZE Burger
+                </p>
+                <p className="truncate text-[11px] font-medium text-[#64748B]">POS v2</p>
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title={sidebarCollapsed ? 'Perluas menu' : 'Ciutkan menu'}
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-5 w-5" />
+            ) : (
+              <PanelLeftClose className="h-5 w-5" />
+            )}
+          </button>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 overflow-y-auto overscroll-contain py-3 space-y-1 scrollbar-thin">
+          {visibleItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                title={sidebarCollapsed ? item.label : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    'relative flex min-h-[44px] items-center transition-colors duration-150 text-sm',
+                    sidebarCollapsed ? 'justify-center mx-2 rounded-xl' : 'gap-3 pl-4 pr-3',
+                    isActive
+                      ? sidebarCollapsed
+                        ? 'bg-[#EFF6FF] text-[#0A56C8] font-semibold'
+                        : 'bg-gradient-to-r from-[#EFF6FF] to-[#DBEAFE]/65 text-[#0A56C8] font-semibold border-r-[3px] border-[#0A56C8]'
+                      : sidebarCollapsed
+                      ? 'text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] font-medium'
+                      : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] font-medium mx-2 rounded-xl'
+                  )
+                }
+              >
+                <Icon className="h-[19px] w-[19px] shrink-0" strokeWidth={1.9} />
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        {/* Sidebar Footer: Connection Badge + Printer + Shift + Logout */}
+        <div className="border-t border-[#E2E8F0] p-2.5 space-y-2">
+          {/* Online / Offline Queue Badge */}
+          <button
+            type="button"
+            onClick={() => navigate('/settings')}
+            title={
+              isOnline && pendingQueueCount === 0
+                ? 'Online — Tersinkron'
+                : pendingQueueCount > 0
+                ? `${pendingQueueCount} transaksi menunggu sinkron`
+                : 'Offline'
+            }
+            className={cn(
+              'flex min-h-[40px] w-full items-center rounded-xl border px-2.5 text-xs font-semibold transition-colors',
+              sidebarCollapsed ? 'justify-center' : 'gap-2',
+              isOnline && pendingQueueCount === 0
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-amber-200 bg-amber-50 text-amber-700'
+            )}
+          >
+            {isOnline && pendingQueueCount === 0 ? (
+              <Wifi className="h-4 w-4 shrink-0" />
+            ) : (
+              <WifiOff className="h-4 w-4 shrink-0" />
+            )}
+            {!sidebarCollapsed && (
+              <span className="truncate tabular-nums">
+                {isOnline
+                  ? pendingQueueCount > 0
+                    ? `Online • ${pendingQueueCount} Antrean`
+                    : 'Online'
+                  : pendingQueueCount > 0
+                  ? `Offline • ${pendingQueueCount} Antrean`
+                  : 'Offline'}
+              </span>
+            )}
+          </button>
+
+          {/* Printer Quick Toggle */}
+          <button
+            type="button"
+            onClick={handleQuickPrinter}
+            title={printerConnected ? 'Printer VSC MP-58A Terhubung' : 'Hubungkan Printer Bluetooth'}
+            className={cn(
+              'flex min-h-[40px] w-full items-center rounded-xl border px-2.5 text-xs font-semibold transition-colors',
+              sidebarCollapsed ? 'justify-center' : 'gap-2',
+              printerConnected
+                ? 'border-blue-200 bg-[#EFF6FF] text-[#0A56C8]'
+                : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A]'
+            )}
+          >
+            <Printer className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && (
+              <span className="truncate">
+                {printerConnected ? 'Printer Aktif' : 'Printer Off'}
+              </span>
+            )}
+          </button>
+
+          {!sidebarCollapsed && (
+            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
+              <p className="truncate text-xs font-semibold text-[#0F172A]">{user?.name}</p>
+              <p className="truncate text-[11px] text-[#64748B]">
+                {activeBranch?.name ?? 'Semua Cabang'}
+              </p>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Keluar"
+            className={cn(
+              'flex min-h-[40px] w-full items-center rounded-xl text-xs font-semibold text-[#64748B] transition-colors hover:bg-red-50 hover:text-[#EF4444]',
+              sidebarCollapsed ? 'justify-center' : 'gap-2 px-3'
+            )}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && <span>Keluar</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Compact Top Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-3 sm:px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Buka menu"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#475569] hover:bg-[#F1F5F9] md:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0A56C8] text-xs font-bold text-white md:hidden">
+              G
+            </div>
+            <div className="min-w-0">
+              {canSwitchBranch ? (
+                <div className="flex items-center gap-1.5">
+                  <Store className="h-4 w-4 shrink-0 text-[#0A56C8]" />
+                  <select
+                    value={activeBranchId === 'all' ? 'all' : String(activeBranchId ?? '')}
+                    onChange={(e) => handleBranchChange(e.target.value)}
+                    className="h-9 max-w-[210px] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-xs font-semibold text-[#0F172A] focus:border-[#0A56C8] focus:outline-none"
+                  >
+                    {availableBranches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} ({b.code})
+                      </option>
+                    ))}
+                    <option value="all">Semua Cabang</option>
+                  </select>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
+                  <Store className="h-4 w-4 shrink-0 text-[#0A56C8]" />
+                  <span className="truncate">{activeBranch?.name ?? 'GLÆZE Burger'}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Mobile Connection Dot */}
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold md:hidden tabular-nums',
+                isOnline && pendingQueueCount === 0
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              )}
+            >
+              {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+              {pendingQueueCount > 0 ? `${pendingQueueCount}` : isOnline ? 'On' : 'Off'}
+            </span>
+            <div className="hidden sm:flex items-center gap-1.5 rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-xs font-semibold text-[#475569] tabular-nums">
+              <Clock className="h-3.5 w-3.5 text-[#0A56C8]" />
+              {nowDateTimeStr} WIB
+            </div>
+            <div className="hidden lg:flex items-center gap-2 rounded-lg border border-[#E2E8F0] px-2.5 py-1">
+              <span className="text-xs font-semibold text-[#0F172A]">{user?.name}</span>
+              <span className="rounded bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#0A56C8]">
+                {user?.role === 'super_owner'
+                  ? 'Super Owner'
+                  : user?.role === 'owner'
+                  ? 'Owner'
+                  : user?.role === 'kitchen'
+                  ? 'Dapur'
+                  : 'Kasir'}
+              </span>
+            </div>
+          </div>
+        </header>
+
+        {/* Active Route Viewport */}
+        <main className="min-h-0 flex-1 overflow-hidden pb-16 md:pb-0">
+          <Outlet />
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-[#E2E8F0] bg-white px-1 md:hidden">
+        {mobilePrimaryItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                cn(
+                  'flex min-h-[48px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[10px] font-semibold transition-colors',
+                  isActive ? 'text-[#0A56C8] bg-[#EFF6FF]' : 'text-[#64748B]'
+                )
+              }
+            >
+              <Icon className="h-5 w-5" strokeWidth={1.9} />
+              <span className="truncate max-w-[64px]">
+                {item.label.replace('Layar ', '').replace('Riwayat ', '').replace('Laporan ', '').replace(' Kasir', '')}
+              </span>
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* Mobile Slide-Over Menu Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 md:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="flex h-full w-72 flex-col bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex h-16 items-center justify-between border-b border-[#E2E8F0] px-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0A56C8] text-sm font-bold text-white">
+                  G
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-[#0F172A]">GLÆZE Burger</p>
+                  <p className="text-[11px] text-[#64748B]">{user?.name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-[#64748B] hover:bg-[#F1F5F9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+              {visibleItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium',
+                        isActive
+                          ? 'bg-[#EFF6FF] text-[#0A56C8] font-semibold'
+                          : 'text-[#64748B] hover:bg-[#F1F5F9]'
+                      )
+                    }
+                  >
+                    <Icon className="h-5 w-5" />
+                    {item.label}
+                  </NavLink>
+                );
+              })}
+            </nav>
+
+            <div className="border-t border-[#E2E8F0] p-3 space-y-2">
+              <button
+                type="button"
+                onClick={handleQuickPrinter}
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-xl border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155]"
+              >
+                <Printer className="h-4 w-4" />
+                {printerConnected ? 'Putuskan Printer' : 'Hubungkan Printer VSC MP-58A'}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold text-[#EF4444] hover:bg-red-50"
+              >
+                <LogOut className="h-4 w-4" />
+                Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

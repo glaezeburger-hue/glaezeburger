@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
+use App\Support\MediaStorage;
 use App\Traits\BranchScope;
 
 class Product extends Model
@@ -34,7 +35,12 @@ class Product extends Model
         'selling_price' => 'decimal:2',
     ];
 
-    protected $appends = ['calculated_stock', 'stock_status'];
+    protected $appends = ['calculated_stock', 'stock_status', 'image_url'];
+
+    public function getImageUrlAttribute(): ?string
+    {
+        return MediaStorage::url($this->image_path);
+    }
 
     protected static function booted()
     {

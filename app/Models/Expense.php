@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Support\MediaStorage;
 use App\Traits\BranchScope;
 
 class Expense extends Model
@@ -19,6 +20,13 @@ class Expense extends Model
         'expense_date' => 'date',
         'amount' => 'decimal:2',
     ];
+
+    protected $appends = ['receipt_url'];
+
+    public function getReceiptUrlAttribute(): ?string
+    {
+        return MediaStorage::url($this->receipt_image);
+    }
 
     public function category()
     {

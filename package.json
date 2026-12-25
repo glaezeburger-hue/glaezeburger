@@ -3,7 +3,9 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "vite build"
+        "build": "vite build",
+        "dev:spa": "npm --prefix frontend run dev",
+        "build:spa": "npm --prefix frontend run build"
     },
     "devDependencies": {
         "@tailwindcss/forms": "^0.5.2",

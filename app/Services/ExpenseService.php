@@ -10,7 +10,7 @@ use App\Models\RawMaterial;
 use App\Models\Wastage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
+use App\Support\MediaStorage;
 use RuntimeException;
 
 class ExpenseService
@@ -48,7 +48,7 @@ class ExpenseService
             ];
 
             if ($receipt) {
-                $payload['receipt_image'] = $receipt->store('receipts', 'public');
+                $payload['receipt_image'] = MediaStorage::store($receipt, 'receipts');
             }
 
             $expense = Expense::create($payload);
@@ -147,10 +147,8 @@ class ExpenseService
             ];
 
             if ($receipt) {
-                if ($expense->receipt_image) {
-                    Storage::disk('public')->delete($expense->receipt_image);
-                }
-                $updates['receipt_image'] = $receipt->store('receipts', 'public');
+                MediaStorage::delete($expense->receipt_image);
+                $updates['receipt_image'] = MediaStorage::store($receipt, 'receipts');
             }
 
             $expense->update($updates);
@@ -238,9 +236,7 @@ class ExpenseService
             // Delete linked CashMovement so drawer balance stays accurate
             CashMovement::where('expense_id', $expense->id)->delete();
 
-            if ($expense->receipt_image) {
-                Storage::disk('public')->delete($expense->receipt_image);
-            }
+            MediaStorage::delete($expense->receipt_image);
 
             $expense->delete();
 
