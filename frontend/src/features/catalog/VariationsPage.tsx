@@ -240,7 +240,7 @@ export function VariationsPage() {
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="min-h-[46px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-xs font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none"
+              className="min-h-[46px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-base font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none sm:text-xs"
             >
               <option value="">Semua Tipe</option>
               <option value="single">Pilihan Tunggal</option>
@@ -264,7 +264,7 @@ export function VariationsPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari nama grup variasi..."
-                className="min-h-[42px] w-full rounded-xl border border-[#E2E8F0] bg-white pl-9 pr-3 text-xs focus:border-[#0A56C8] focus:outline-none"
+                className="min-h-[42px] w-full rounded-xl border border-[#E2E8F0] bg-white pl-9 pr-3 text-base focus:border-[#0A56C8] focus:outline-none sm:text-xs"
               />
             </div>
 
@@ -463,10 +463,11 @@ export function VariationsPage() {
                       type="button"
                       disabled={options.length <= 1}
                       onClick={() => setOptions((prev) => prev.filter((_, i) => i !== idx))}
-                      className="flex h-[44px] w-[38px] items-center justify-center rounded-xl text-[#EF4444] hover:bg-red-50 disabled:opacity-30"
+                      className="flex h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 text-[#EF4444] hover:bg-red-50 disabled:opacity-30 sm:w-[38px] sm:border-transparent"
                       aria-label="Hapus opsi"
                     >
                       <X className="h-4 w-4" />
+                      <span className="text-xs font-semibold sm:hidden">Hapus Opsi</span>
                     </button>
                   </div>
                 </div>

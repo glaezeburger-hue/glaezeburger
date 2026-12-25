@@ -82,8 +82,8 @@ export function ReceiptPreviewModal({
       }
     >
       <div
-        className={`mx-auto rounded-xl border border-[#CBD5E1] bg-white p-4 font-mono text-[11px] leading-snug text-[#0F172A] shadow-inner ${
-          opts.paperWidth === '80mm' ? 'w-[340px]' : 'w-[280px]'
+        className={`mx-auto w-full rounded-xl border border-[#CBD5E1] bg-white p-4 font-mono text-[11px] leading-snug text-[#0F172A] shadow-inner ${
+          opts.paperWidth === '80mm' ? 'max-w-[340px]' : 'max-w-[280px]'
         }`}
       >
         <div className="text-center">

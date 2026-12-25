@@ -358,7 +358,7 @@ export function ProductsPage() {
             <select
               value={movementType}
               onChange={(e) => setMovementType(e.target.value)}
-              className="min-h-[46px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-xs font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none"
+              className="min-h-[46px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-base font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none sm:text-xs"
             >
               <option value="">Semua Tipe Mutasi</option>
               <option value="sale">Penjualan (Sale)</option>
@@ -389,7 +389,7 @@ export function ProductsPage() {
                     setPage(1);
                   }}
               placeholder="Cari nama produk atau SKU..."
-              className="min-h-[42px] w-full rounded-xl border border-[#E2E8F0] bg-white pl-9 pr-3 text-xs focus:border-[#0A56C8] focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-[#E2E8F0] bg-white pl-9 pr-3 text-base focus:border-[#0A56C8] focus:outline-none sm:text-xs"
             />
           </div>
           <select
@@ -398,7 +398,7 @@ export function ProductsPage() {
               setCategoryFilter(e.target.value);
               setPage(1);
             }}
-            className="min-h-[42px] rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none"
+            className="min-h-[42px] rounded-xl border border-[#E2E8F0] bg-white px-3 text-base font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none sm:text-xs"
           >
             <option value="">Semua Kategori</option>
             {categories.map((c) => (
@@ -413,7 +413,102 @@ export function ProductsPage() {
           <EmptyState icon={<Layers className="h-6 w-6" />} title="Belum ada produk" />
         ) : (
           <>
-            <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+            {/* Mobile Card View */}
+            <div className="space-y-2.5 md:hidden">
+              {productsQuery.data.data.map((p) => {
+                const margin =
+                  p.selling_price > 0
+                    ? Math.round(((p.selling_price - p.cost_price) / p.selling_price) * 100)
+                    : null;
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm tabular-nums"
+                  >
+                    <div className="flex items-start gap-3">
+                      {p.image_url ? (
+                        <img
+                          src={p.image_url}
+                          alt={p.name}
+                          className="h-14 w-14 shrink-0 rounded-xl border border-[#E2E8F0] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#F1F5F9] text-[#94A3B8]">
+                          <ImageIcon className="h-6 w-6" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-[#0F172A]">{p.name}</p>
+                            <p className="text-[11px] text-[#64748B]">
+                              {p.sku} • {p.category?.name || '-'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleActive(p)}
+                            className="shrink-0 cursor-pointer"
+                            title="Klik untuk ubah status aktif"
+                          >
+                            <Badge variant={p.is_active ? 'success' : 'default'}>
+                              {p.is_active ? 'Aktif' : 'Nonaktif'}
+                            </Badge>
+                          </button>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div>
+                            <span className="font-bold text-[#0F172A]">{formatRupiah(p.selling_price)}</span>
+                            <span className="ml-1.5 text-[11px] text-[#64748B]">HPP {formatRupiah(p.cost_price)}</span>
+                            {margin !== null && (
+                              <span className="ml-1.5 text-[10px] font-semibold text-emerald-700">
+                                {margin}%
+                              </span>
+                            )}
+                          </div>
+                          <span className="rounded-lg bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#334155]">
+                            Stok: {p.is_recipe_based ? p.calculated_stock : p.stock}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E2E8F0] pt-2.5">
+                      <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(p)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                      {canDuplicate && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => {
+                            setDupTarget(p);
+                            const first = availableBranches.find((b) => b.id !== p.branch_id);
+                            setDupBranchId(first ? String(first.id) : '');
+                          }}
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          Duplikat
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="border border-red-200 text-[#EF4444] hover:bg-red-50"
+                        onClick={() => setDeleteTarget(p)}
+                        aria-label="Hapus produk"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
               <table className="w-full min-w-[820px] text-left text-xs">
                 <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                   <tr>
@@ -564,7 +659,7 @@ export function ProductsPage() {
 
             <div className="sm:col-span-8 space-y-3">
               <Input label="Nama Produk" value={name} onChange={(e) => setName(e.target.value)} placeholder="Contoh: The Original GLÆZE" />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input label="SKU" value={sku} onChange={(e) => setSku(e.target.value)} placeholder="BRG-ORG-01" />
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-[#334155]">Kategori</label>
@@ -579,7 +674,7 @@ export function ProductsPage() {
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input type="number" min={0} label="Harga Jual (Rp)" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} />
                 {isRecipeBased ? (
                   <div>

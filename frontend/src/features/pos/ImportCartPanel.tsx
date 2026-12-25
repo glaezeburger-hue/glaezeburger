@@ -191,7 +191,7 @@ export function ImportCartPanel({
               max={todayIso}
               value={transactionDate}
               onChange={(e) => setTransactionDate(e.target.value)}
-              className="min-h-[40px] w-full min-w-0 rounded-xl border border-amber-200 bg-white px-2.5 text-xs font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15"
+              className="min-h-[40px] w-full min-w-0 rounded-xl border border-amber-200 bg-white px-2.5 text-base font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15 sm:text-xs"
             />
           </div>
           <div className="col-span-5 min-w-0">
@@ -202,7 +202,7 @@ export function ImportCartPanel({
               type="time"
               value={transactionTime}
               onChange={(e) => setTransactionTime(e.target.value)}
-              className="min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15"
+              className="min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-base font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15 sm:text-xs"
             />
           </div>
         </div>
@@ -215,14 +215,14 @@ export function ImportCartPanel({
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Nama Pelanggan"
-              className="min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:border-amber-500 focus:outline-none"
+              className="min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white pl-3 pr-8 text-base font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:border-amber-500 focus:outline-none sm:text-xs"
             />
             <Pencil className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
           </div>
           <select
             value={orderChannel}
             onChange={(e) => setOrderChannel(e.target.value as OrderChannel)}
-            className="col-span-5 min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none"
+            className="col-span-5 min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-base font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none sm:text-xs"
           >
             {CHANNELS.map((ch) => (
               <option key={ch.value} value={ch.value}>
@@ -261,7 +261,7 @@ export function ImportCartPanel({
                 value={platformCommission || ''}
                 onChange={(e) => setPlatformCommission(Number(e.target.value || 0))}
                 placeholder="0"
-                className="w-28 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-right text-xs font-bold tabular-nums focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="w-28 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-right text-base font-bold tabular-nums focus:border-amber-500 focus:bg-white focus:outline-none sm:text-xs"
               />
             </div>
           );
@@ -356,7 +356,7 @@ export function ImportCartPanel({
                             e.target.value === '' ? null : Number(e.target.value)
                           )
                         }
-                        className="h-8 w-28 rounded-lg border border-amber-400 bg-amber-50 px-2 text-xs font-bold tabular-nums focus:outline-none"
+                        className="h-9 w-28 rounded-lg border border-amber-400 bg-amber-50 px-2 text-base font-bold tabular-nums focus:outline-none sm:h-8 sm:text-xs"
                       />
                       <button
                         type="button"
@@ -400,13 +400,13 @@ export function ImportCartPanel({
                       value={item.notes}
                       onChange={(e) => updateNotes(item.signature, e.target.value)}
                       placeholder="Catatan item..."
-                      className="h-8 min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[11px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-amber-500 focus:bg-white focus:outline-none"
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base text-[#0F172A] placeholder:text-[#94A3B8] focus:border-amber-500 focus:bg-white focus:outline-none sm:h-8 sm:text-[11px]"
                     />
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => updateQty(item.signature, -1)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F1F5F9]"
+                        className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F1F5F9]"
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
@@ -417,7 +417,7 @@ export function ImportCartPanel({
                         type="button"
                         disabled={plusBlocked}
                         onClick={() => updateQty(item.signature, 1)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-600 text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]"
+                        className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-600 text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -431,7 +431,7 @@ export function ImportCartPanel({
       </div>
 
       {/* Sticky Footer */}
-      <div className="shrink-0 space-y-2.5 border-t border-[#E2E8F0] bg-white px-4 pt-3 pb-3.5">
+      <div className="shrink-0 space-y-2.5 border-t border-[#E2E8F0] bg-white px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom))] pt-3 lg:pb-3.5">
         {/* Accordion Discount */}
         <button
           type="button"
@@ -455,7 +455,7 @@ export function ImportCartPanel({
                 const v = e.target.value as '' | 'percentage' | 'nominal';
                 setDiscount(v || null, v ? discountValue : 0);
               }}
-              className="col-span-5 min-h-[38px] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-xs font-semibold"
+              className="col-span-5 min-h-[38px] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-base font-semibold sm:text-xs"
             >
               <option value="">Tanpa</option>
               <option value="nominal">Rp</option>
@@ -468,7 +468,7 @@ export function ImportCartPanel({
               value={discountType ? discountValue || '' : ''}
               onChange={(e) => setDiscount(discountType, Number(e.target.value || 0))}
               placeholder={discountType === 'percentage' ? '0–100' : '0'}
-              className="col-span-7 min-h-[38px] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-bold tabular-nums disabled:opacity-50"
+              className="col-span-7 min-h-[38px] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base font-bold tabular-nums disabled:opacity-50 sm:text-xs"
             />
           </div>
         )}

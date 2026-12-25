@@ -61,7 +61,7 @@ export function Modal({
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 px-6 pb-3 pt-5">
+        <div className="flex items-start justify-between gap-3 px-4 pb-3 pt-5 sm:px-6">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold tracking-tight text-[#0F172A]">
               {title}
@@ -73,19 +73,19 @@ export function Modal({
               type="button"
               onClick={onClose}
               aria-label="Tutup"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
             >
               <X className="h-5 w-5" />
             </button>
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-3 scrollbar-thin">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 scrollbar-thin">
           {children}
         </div>
 
         {footer && (
-          <div className="rounded-b-[24px] border-t border-[#F1F5F9] bg-white px-6 pb-5 pt-4">
+          <div className="rounded-b-[24px] border-t border-[#F1F5F9] bg-white px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pb-5">
             {footer}
           </div>
         )}

@@ -450,7 +450,7 @@ export function ExpensesPage() {
                   setExpenseCategoryFilter(e.target.value);
                   setPage(1);
                 }}
-                className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+                className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base font-medium text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               >
                 <option value="">Semua Kategori</option>
                 {categories.map((c) => (
@@ -464,7 +464,7 @@ export function ExpensesPage() {
             )}
           </div>
 
-          <div className="grid min-w-0 grid-cols-2 gap-2 lg:col-span-5">
+          <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:col-span-5">
             <input
               type="date"
               value={dateFrom}
@@ -472,7 +472,7 @@ export function ExpensesPage() {
                 setDateFrom(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               title="Dari tanggal"
             />
             <input
@@ -482,7 +482,7 @@ export function ExpensesPage() {
                 setDateTo(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               title="Sampai tanggal"
             />
           </div>
@@ -500,7 +500,65 @@ export function ExpensesPage() {
             />
           ) : (
             <>
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+              {/* Mobile Card View - Expenses */}
+              <div className="space-y-2.5 md:hidden">
+                {expensesQuery.data.data.map((e) => (
+                  <div
+                    key={e.id}
+                    className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm tabular-nums"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0F172A]">{e.description}</p>
+                        <p className="mt-0.5 text-[11px] text-[#64748B]">
+                          {e.expense_date} • {e.payment_method}
+                        </p>
+                      </div>
+                      <Badge variant={e.category?.is_restock ? 'primary' : 'default'}>
+                        {e.category?.name || 'Lain-lain'}
+                      </Badge>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between border-t border-[#E2E8F0] pt-2.5 text-xs">
+                      <span className="text-[#64748B]">
+                        {e.restock_items && e.restock_items.length > 0
+                          ? `${e.restock_items.length} item restock`
+                          : 'Nominal'}
+                      </span>
+                      <span className="text-sm font-bold text-[#0F172A]">
+                        {formatRupiah(e.amount)}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {e.receipt_url && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => setReceiptPreviewUrl(e.receipt_url)}
+                        >
+                          <FileImage className="h-3.5 w-3.5" />
+                          Nota
+                        </Button>
+                      )}
+                      <Button variant="outline" size="sm" className="flex-1" onClick={() => openEditExp(e)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="flex-1 border border-red-200 text-[#EF4444] hover:bg-red-50"
+                        onClick={() => setDeleteExp(e)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Hapus
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
                 <table className="w-full min-w-[780px] text-left text-xs">
                   <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                     <tr>
@@ -582,7 +640,44 @@ export function ExpensesPage() {
             />
           ) : (
             <>
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+              {/* Mobile Card View - Wastages */}
+              <div className="space-y-2.5 md:hidden">
+                {wastagesQuery.data.data.map((w) => (
+                  <div
+                    key={w.id}
+                    className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm tabular-nums"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0F172A]">{w.raw_material_name}</p>
+                        <p className="text-[11px] text-[#64748B]">
+                          {w.wastage_date} • {translateReason(w.reason)}
+                        </p>
+                        {w.description && (
+                          <p className="mt-1 text-xs text-[#475569]">{w.description}</p>
+                        )}
+                      </div>
+                      <p className="shrink-0 text-sm font-bold text-[#EF4444]">
+                        {formatRupiah(w.total_loss)}
+                      </p>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between border-t border-[#E2E8F0] pt-2.5 text-xs">
+                      <span className="text-[#64748B]">Qty terbuang: <strong className="text-[#0F172A]">{formatNumber(w.quantity)}</strong></span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="border border-red-200 text-[#EF4444] hover:bg-red-50"
+                        onClick={() => setDeleteWaste(w)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Hapus
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
                 <table className="w-full min-w-[700px] text-left text-xs">
                   <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                     <tr>
@@ -670,7 +765,7 @@ export function ExpensesPage() {
 
           <Input label="Deskripsi" value={expDesc} onChange={(e) => setExpDesc(e.target.value)} placeholder="Contoh: Beli daging sapi 5kg" />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input type="date" label="Tanggal" value={expDate} onChange={(e) => setExpDate(e.target.value)} />
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#334155]">Metode Bayar</label>
@@ -860,7 +955,7 @@ export function ExpensesPage() {
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input type="number" min={0.01} step="0.01" label="Jumlah Terbuang" value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} />
             <Input type="date" label="Tanggal" value={wasteDate} onChange={(e) => setWasteDate(e.target.value)} />
           </div>

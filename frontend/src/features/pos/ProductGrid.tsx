@@ -44,6 +44,7 @@ export function ProductGrid({
   onQuickMinus,
   mode = 'pos',
   allowOutOfStock = false,
+  hasCartItems = false,
   headerSlot,
 }: {
   categories: Category[];
@@ -58,6 +59,7 @@ export function ProductGrid({
   onQuickMinus: (product: Product) => void;
   mode?: 'pos' | 'import';
   allowOutOfStock?: boolean;
+  hasCartItems?: boolean;
   headerSlot?: ReactNode;
 }) {
   const isImport = mode === 'import';
@@ -103,7 +105,7 @@ export function ProductGrid({
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Cari nama menu atau SKU..."
               className={cn(
-                'min-h-[42px] w-full rounded-full border border-[#E2E8F0] bg-white pl-10 pr-4 text-sm font-medium text-[#0F172A] shadow-sm placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2',
+                'min-h-[44px] w-full rounded-full border border-[#E2E8F0] bg-white pl-10 pr-4 text-base font-medium text-[#0F172A] shadow-sm placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 sm:text-sm',
                 isImport
                   ? 'focus:border-amber-500 focus:ring-amber-500/15'
                   : 'focus:border-[#0A56C8] focus:ring-[#0A56C8]/15'
@@ -208,7 +210,12 @@ export function ProductGrid({
       </div>
 
       {/* Scrollable Clean Product Grid */}
-      <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-5 pt-2 sm:px-5 scrollbar-thin">
+      <div
+        className={cn(
+          'flex-1 overflow-y-auto overscroll-contain px-4 pt-2 sm:px-5 scrollbar-thin',
+          hasCartItems ? 'pb-24 lg:pb-5' : 'pb-5'
+        )}
+      >
         {filteredProducts.length === 0 ? (
           <div className="flex h-60 flex-col items-center justify-center rounded-2xl border border-dashed border-[#CBD5E1] bg-white p-6 text-center">
             <Search className="mb-2 h-7 w-7 text-[#94A3B8]" />
@@ -295,7 +302,7 @@ export function ProductGrid({
 
                   {/* Bottom Row: Price left + Circular (- qty +) right */}
                   <div
-                    className="mt-auto flex items-center justify-between gap-2 pt-2"
+                    className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <span
@@ -307,18 +314,18 @@ export function ProductGrid({
                       {formatRupiah(product.selling_price)}
                     </span>
 
-                    <div className="flex items-center gap-1">
+                    <div className="ml-auto flex items-center gap-1">
                       {inCartQty > 0 && !hasOptions && (
                         <>
                           <button
                             type="button"
                             onClick={() => onQuickMinus(product)}
-                            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] transition-colors hover:bg-[#E2E8F0]"
+                            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] transition-colors hover:bg-[#E2E8F0] sm:h-11 sm:w-11"
                             aria-label={`Kurangi ${product.name}`}
                           >
-                            <Minus className="h-3.5 w-3.5" />
+                            <Minus className="h-4 w-4" />
                           </button>
-                          <span className="min-w-[18px] text-center text-xs font-bold text-[#0F172A] tabular-nums">
+                          <span className="min-w-[20px] text-center text-xs font-bold text-[#0F172A] tabular-nums">
                             {inCartQty}
                           </span>
                         </>
@@ -328,7 +335,8 @@ export function ProductGrid({
                         disabled={outOfStock}
                         onClick={() => (hasOptions ? onProductTap(product) : onQuickPlus(product))}
                         className={cn(
-                          'flex h-10 w-10 items-center justify-center rounded-full text-white shadow-sm transition-colors disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]',
+                          'flex h-11 w-11 items-center justify-center rounded-full text-white shadow-sm transition-colors disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]',
+                          inCartQty > 0 && !hasOptions && 'h-10 w-10 sm:h-11 sm:w-11',
                           isImport
                             ? 'bg-amber-600 hover:bg-amber-700'
                             : 'bg-[#0A56C8] hover:bg-[#0844A0]'

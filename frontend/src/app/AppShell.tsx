@@ -199,7 +199,7 @@ export function AppShell() {
       <aside
         className={cn(
           'hidden md:flex flex-col border-r border-[#E2E8F0] bg-white transition-all duration-150 shrink-0',
-          sidebarCollapsed ? 'w-[72px]' : 'w-[224px]'
+          sidebarCollapsed ? 'w-[72px]' : 'w-[244px]'
         )}
       >
         {/* Brand Header */}
@@ -393,7 +393,7 @@ export function AppShell() {
                   <select
                     value={activeBranchId === 'all' ? 'all' : String(activeBranchId ?? '')}
                     onChange={(e) => handleBranchChange(e.target.value)}
-                    className="h-9 max-w-[210px] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-xs font-semibold text-[#0F172A] focus:border-[#0A56C8] focus:outline-none"
+                    className="h-9 w-full min-w-0 max-w-[165px] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-base font-semibold text-[#0F172A] focus:border-[#0A56C8] focus:outline-none sm:max-w-[230px] sm:text-xs"
                   >
                     {availableBranches.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -445,13 +445,13 @@ export function AppShell() {
         </header>
 
         {/* Active Route Viewport */}
-        <main className="min-h-0 flex-1 overflow-hidden pb-16 md:pb-0">
+        <main className="min-h-0 flex-1 overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
           <Outlet />
         </main>
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-[#E2E8F0] bg-white px-1 md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex min-h-16 items-center justify-around border-t border-[#E2E8F0] bg-white px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
         {mobilePrimaryItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -460,13 +460,13 @@ export function AppShell() {
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  'flex min-h-[48px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[10px] font-semibold transition-colors',
+                  'flex min-h-[48px] flex-1 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-semibold transition-colors',
                   isActive ? 'text-[#0A56C8] bg-[#EFF6FF]' : 'text-[#64748B]'
                 )
               }
             >
               <Icon className="h-5 w-5" strokeWidth={1.9} />
-              <span className="truncate max-w-[64px]">
+              <span className="max-w-full truncate">
                 {item.label.replace('Layar ', '').replace('Riwayat ', '').replace('Laporan ', '').replace(' Kasir', '')}
               </span>
             </NavLink>
@@ -539,7 +539,7 @@ export function AppShell() {
               })}
             </nav>
 
-            <div className="border-t border-[#E2E8F0] p-3 space-y-2">
+            <div className="border-t border-[#E2E8F0] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] space-y-2">
               <button
                 type="button"
                 disabled={printerBusy}

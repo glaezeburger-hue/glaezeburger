@@ -308,7 +308,7 @@ export function ReportsPage() {
 
         {/* Navigation Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex gap-1 rounded-xl border border-[#E2E8F0] bg-white p-1 shadow-sm">
+          <div className="no-scrollbar flex w-full gap-1 overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white p-1 shadow-sm sm:w-fit">
             {[
               { id: 'dashboard', label: 'Ringkasan', icon: BarChart3 },
               { id: 'overview', label: 'Keuangan', icon: TrendingUp },
@@ -321,7 +321,7 @@ export function ReportsPage() {
                   type="button"
                   onClick={() => setTab(item.id as Tab)}
                   className={cn(
-                    'inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors',
+                    'inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors',
                     tab === item.id
                       ? 'bg-[#0A56C8] text-white'
                       : 'text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
@@ -621,9 +621,9 @@ export function ReportsPage() {
                   ].map((item) => (
                     <div
                       key={item.label}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-xs"
+                      className="flex flex-col gap-0.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-2"
                     >
-                      <span className="truncate text-[#64748B]">{item.label}</span>
+                      <span className="text-[#64748B]">{item.label}</span>
                       <span className={cn('shrink-0 font-bold tabular-nums', item.tone)}>{item.value}</span>
                     </div>
                   ))}
@@ -1214,7 +1214,7 @@ export function ReportsPage() {
                           </td>
                         </tr>
                         <tr>
-                          <td className="py-2.5 pl-9 pr-3 text-xs text-[#EF4444]">
+                          <td className="py-2.5 pl-6 pr-3 text-xs text-[#EF4444] sm:pl-9">
                             Dikurangi: Diskon &amp; Voucher
                           </td>
                           <td className="py-2.5 px-3 text-right text-xs font-semibold text-[#EF4444]">
@@ -1240,7 +1240,7 @@ export function ReportsPage() {
 
                         {/* Harga Pokok Penjualan */}
                         <tr>
-                          <td className="py-2.5 pl-9 pr-3 text-xs text-[#EF4444]">
+                          <td className="py-2.5 pl-6 pr-3 text-xs text-[#EF4444] sm:pl-9">
                             Dikurangi: HPP / COGS (snapshot bahan baku)
                           </td>
                           <td className="py-2.5 px-3 text-right text-xs font-semibold text-[#EF4444]">
@@ -1254,7 +1254,7 @@ export function ReportsPage() {
                           </td>
                         </tr>
                         <tr>
-                          <td className="py-2.5 pl-9 pr-3 text-xs text-[#EF4444]">
+                          <td className="py-2.5 pl-6 pr-3 text-xs text-[#EF4444] sm:pl-9">
                             Dikurangi: Kerugian Wastage
                           </td>
                           <td className="py-2.5 px-3 text-right text-xs font-semibold text-[#EF4444]">
@@ -1269,7 +1269,7 @@ export function ReportsPage() {
                         </tr>
                         {(pl.wastage_by_reason ?? []).map((w) => (
                           <tr key={w.reason} className="bg-[#FFFFFF]">
-                            <td className="py-1.5 pl-14 pr-3 text-[11px] text-[#64748B]">
+                            <td className="py-1.5 pl-8 pr-3 text-[11px] text-[#64748B] sm:pl-14">
                               • {WASTAGE_LABELS[w.reason] ?? w.reason} ({w.count}x)
                             </td>
                             <td className="py-1.5 px-3 text-right text-[11px] text-[#64748B]">
@@ -1295,7 +1295,7 @@ export function ReportsPage() {
 
                         {/* Beban Operasional */}
                         <tr>
-                          <td className="py-2.5 pl-9 pr-3 text-xs font-semibold text-[#EF4444]">
+                          <td className="py-2.5 pl-6 pr-3 text-xs font-semibold text-[#EF4444] sm:pl-9">
                             Dikurangi: Total Beban Operasional (Non-Restock)
                           </td>
                           <td className="py-2.5 px-3 text-right text-xs font-semibold text-[#EF4444]">
@@ -1314,7 +1314,7 @@ export function ReportsPage() {
                         </tr>
                         {pl.operating_expenses.map((cat) => (
                           <tr key={cat.category_id}>
-                            <td className="py-1.5 pl-14 pr-3 text-[11px] text-[#64748B]">
+                            <td className="py-1.5 pl-8 pr-3 text-[11px] text-[#64748B] sm:pl-14">
                               • {cat.category_name}
                             </td>
                             <td className="py-1.5 px-3 text-right text-[11px] text-[#64748B]">

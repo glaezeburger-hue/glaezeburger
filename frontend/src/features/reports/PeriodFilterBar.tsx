@@ -144,7 +144,7 @@ export function PeriodFilterBar({
     <div className="space-y-2.5 rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-sm">
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         {/* Scrollable preset pills */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
+        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0">
           {PERIOD_PRESETS.map((preset) => {
             const active = period === preset.id;
             const isCustom = preset.id === 'custom';

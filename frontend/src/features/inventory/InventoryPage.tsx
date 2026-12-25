@@ -252,7 +252,7 @@ export function InventoryPage({
                     setPage(1);
                   }}
                   placeholder="Cari nama bahan baku atau SKU..."
-                  className="min-h-[42px] w-full rounded-xl border border-[#E2E8F0] bg-white pl-9 pr-3 text-xs focus:border-[#0A56C8] focus:outline-none"
+                  className="min-h-[42px] w-full rounded-xl border border-[#E2E8F0] bg-white pl-9 pr-3 text-base focus:border-[#0A56C8] focus:outline-none sm:text-xs"
                 />
               </div>
               <label className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#334155]">
@@ -275,7 +275,90 @@ export function InventoryPage({
               <EmptyState icon={<Package className="h-6 w-6" />} title="Bahan baku tidak ditemukan" />
             ) : (
               <>
-                <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+                {/* Mobile Card View - Raw Materials */}
+                <div className="space-y-2.5 md:hidden">
+                  {materialsQuery.data.data.map((m) => {
+                    const statusKey = normalizeStockStatus(
+                      m.stock_status,
+                      m.stock,
+                      m.low_stock_threshold
+                    );
+                    return (
+                      <div
+                        key={m.id}
+                        className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm tabular-nums"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#0F172A]">{m.name}</p>
+                            <p className="text-[11px] text-[#64748B]">SKU: {m.sku || '-'}</p>
+                          </div>
+                          <Badge
+                            variant={
+                              statusKey === 'out_of_stock'
+                                ? 'danger'
+                                : statusKey === 'low_stock'
+                                ? 'warning'
+                                : 'success'
+                            }
+                          >
+                            {statusKey === 'out_of_stock'
+                              ? 'Habis'
+                              : statusKey === 'low_stock'
+                              ? 'Menipis'
+                              : 'Aman'}
+                          </Badge>
+                        </div>
+                        <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-2.5 text-xs">
+                          <div>
+                            <p className="text-[10px] text-[#64748B]">Stok</p>
+                            <p
+                              className={cn(
+                                'font-bold',
+                                statusKey === 'out_of_stock'
+                                  ? 'text-[#EF4444]'
+                                  : statusKey === 'low_stock'
+                                  ? 'text-amber-700'
+                                  : 'text-[#0F172A]'
+                              )}
+                            >
+                              {formatNumber(m.stock)} {m.unit}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-[#64748B]">Batas Min</p>
+                            <p className="font-semibold text-[#475569]">
+                              {formatNumber(m.low_stock_threshold)} {m.unit}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[10px] text-[#64748B]">HPP / Unit</p>
+                            <p className="font-semibold text-[#0F172A]">{formatRupiah(m.cost_per_unit)}</p>
+                          </div>
+                        </div>
+                        {canOwner && (
+                          <div className="mt-3 grid grid-cols-2 gap-2">
+                            <Button variant="outline" size="sm" className="w-full" onClick={() => openEditMat(m)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                              Edit
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="w-full border border-red-200 text-[#EF4444] hover:bg-red-50"
+                              onClick={() => setDeleteMat(m)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Hapus
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
                   <table className="w-full min-w-[720px] text-left text-xs">
                     <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                       <tr>
@@ -373,7 +456,7 @@ export function InventoryPage({
                     setLocalMovementType(e.target.value);
                     setPage(1);
                   }}
-                  className="min-h-[42px] rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none"
+                  className="min-h-[42px] rounded-xl border border-[#E2E8F0] bg-white px-3 text-base font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none sm:text-xs"
                 >
                   <option value="">Semua Tipe Mutasi</option>
                   <option value="sale">Penjualan (Sale)</option>
@@ -390,7 +473,43 @@ export function InventoryPage({
               <EmptyState icon={<Package className="h-6 w-6" />} title="Belum ada mutasi stok" />
             ) : (
               <>
-                <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+                {/* Mobile Card View - Stock Movements */}
+                <div className="space-y-2.5 md:hidden">
+                  {movementsQuery.data.data.map((sm) => (
+                    <div
+                      key={sm.id}
+                      className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm tabular-nums"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#0F172A]">
+                            {sm.raw_material_name || sm.product_name || '-'}
+                          </p>
+                          <p className="text-[11px] text-[#64748B]">
+                            {formatDateTime(sm.created_at)}
+                            {sm.user_name ? ` • ${sm.user_name}` : ''}
+                          </p>
+                        </div>
+                        <Badge variant={sm.quantity_change >= 0 ? 'success' : 'warning'}>{sm.type}</Badge>
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between border-t border-[#E2E8F0] pt-2 text-xs">
+                        <span className="text-[#475569]">
+                          {formatNumber(sm.balance_before)} → {formatNumber(sm.balance_after)}
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            sm.quantity_change >= 0 ? 'text-emerald-700' : 'text-[#EF4444]'
+                          }`}
+                        >
+                          {sm.quantity_change > 0 ? '+' : ''}
+                          {formatNumber(sm.quantity_change)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
                   <table className="w-full min-w-[740px] text-left text-xs">
                     <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                       <tr>
@@ -449,11 +568,11 @@ export function InventoryPage({
       >
         <div className="space-y-3.5">
           <Input label="Nama Bahan Baku" value={matName} onChange={(e) => setMatName(e.target.value)} placeholder="Contoh: Roti Bun Brioche" />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label="SKU" value={matSku} onChange={(e) => setMatSku(e.target.value)} placeholder="RM-BUN-01" />
             <Input label="Satuan" value={matUnit} onChange={(e) => setMatUnit(e.target.value)} placeholder="pcs / gram / ml" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input type="number" min={0} step="0.01" label="Stok Saat Ini" value={matStock} onChange={(e) => setMatStock(e.target.value)} />
             <Input type="number" min={0} step="0.01" label="Batas Stok Menipis" value={matThreshold} onChange={(e) => setMatThreshold(e.target.value)} />
           </div>

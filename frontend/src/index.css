@@ -52,11 +52,13 @@ body,
   background-color: #94A3B8;
 }
 
-/* Hide horizontal scrollbar on category pills */
-.no-scrollbar::-webkit-scrollbar {
+/* Hide horizontal scrollbar on category pills & filter bars */
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
   display: none;
 }
-.no-scrollbar {
+.no-scrollbar,
+.scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }

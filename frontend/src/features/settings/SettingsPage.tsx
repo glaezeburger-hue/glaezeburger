@@ -591,7 +591,7 @@ export function SettingsPage() {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex gap-1 overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white p-1 shadow-sm scrollbar-none">
+        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white p-1 shadow-sm">
           {tabs
             .filter((t) => t.show)
             .map((t) => {
@@ -775,7 +775,7 @@ export function SettingsPage() {
                     setQrisCheckResult(null);
                   }}
                   placeholder="Kosongkan jika ingin memakai QRIS_STATIC_PAYLOAD dari environment server (.env)..."
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 font-mono text-[11px] text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15"
+                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 font-mono text-base text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15 sm:text-[11px]"
                 />
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <Button
@@ -1328,7 +1328,7 @@ export function SettingsPage() {
                   <KeyRound className="h-4 w-4 text-[#0A56C8]" />
                   <h2 className="text-sm font-bold text-[#0F172A]">Ganti Password Akun</h2>
                 </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   <Input
                     type="password"
                     label="Password Saat Ini"
@@ -1377,7 +1377,7 @@ export function SettingsPage() {
                           setAuditPage(1);
                         }}
                         placeholder="Aksi, user, atau objek..."
-                        className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-3 text-xs text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+                        className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-3 text-base text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
                       />
                     </div>
                   </div>
@@ -1391,7 +1391,7 @@ export function SettingsPage() {
                         setAuditAction(e.target.value);
                         setAuditPage(1);
                       }}
-                      className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#0F172A]"
+                      className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base font-semibold text-[#0F172A] sm:text-xs"
                     >
                       <option value="">Semua Aksi</option>
                       <option value="settings">Pengaturan</option>
@@ -1413,7 +1413,7 @@ export function SettingsPage() {
                         setAuditFrom(e.target.value);
                         setAuditPage(1);
                       }}
-                      className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs"
+                      className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base sm:text-xs"
                     />
                   </div>
                   <div className="w-full sm:w-36">
@@ -1427,7 +1427,7 @@ export function SettingsPage() {
                         setAuditTo(e.target.value);
                         setAuditPage(1);
                       }}
-                      className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs"
+                      className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base sm:text-xs"
                     />
                   </div>
                 </div>
@@ -1436,7 +1436,42 @@ export function SettingsPage() {
                   <PageLoader />
                 ) : (
                   <>
-                    <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+                    {/* Mobile Cards */}
+                    <div className="space-y-2.5 md:hidden">
+                      {(auditQuery.data?.data ?? []).length === 0 ? (
+                        <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-8 text-center text-xs text-[#64748B]">
+                          Tidak ada audit log yang cocok dengan filter.
+                        </div>
+                      ) : (
+                        (auditQuery.data?.data ?? []).map((log) => (
+                          <div
+                            key={log.id}
+                            className="space-y-2 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 text-xs shadow-sm"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <Badge variant="primary">
+                                <ShieldCheck className="h-3 w-3" />
+                                {log.action}
+                              </Badge>
+                              <span className="text-[11px] text-[#64748B] tabular-nums">
+                                {formatDateTime(log.created_at)}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[#475569]">
+                              <span className="font-semibold text-[#0F172A]">
+                                {log.user_name || `User #${log.user_id ?? '-'}`}
+                              </span>
+                              <span className="text-[11px] text-[#64748B]">
+                                {log.auditable_type ? `${log.auditable_type.split('\\').pop()} #${log.auditable_id}` : '-'}
+                              </span>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    {/* Desktop / Tablet Table */}
+                    <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
                       <table className="w-full min-w-[680px] text-left text-xs">
                         <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                           <tr>

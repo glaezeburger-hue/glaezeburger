@@ -511,12 +511,12 @@ export function PosPage() {
   }
 
   const modeSwitchSlot = canImport ? (
-    <div className="flex shrink-0 items-center rounded-full border border-[#E2E8F0] bg-white p-1 shadow-sm">
+    <div className="flex w-full shrink-0 items-center rounded-full border border-[#E2E8F0] bg-white p-1 shadow-sm sm:w-auto">
       <button
         type="button"
         onClick={() => setMode('pos')}
         className={cn(
-          'flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors',
+          'flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:min-h-[34px] sm:flex-none',
           !isImportMode
             ? 'bg-[#0A56C8] text-white shadow-sm'
             : 'text-[#64748B] hover:text-[#0F172A]'
@@ -529,7 +529,7 @@ export function PosPage() {
         type="button"
         onClick={() => setMode('import')}
         className={cn(
-          'flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors',
+          'flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:min-h-[34px] sm:flex-none',
           isImportMode
             ? 'bg-amber-600 text-white shadow-sm'
             : 'text-[#64748B] hover:text-[#0F172A]'
@@ -558,6 +558,7 @@ export function PosPage() {
           onQuickMinus={handleQuickMinus}
           mode={isImportMode ? 'import' : 'pos'}
           allowOutOfStock={isImportMode && !importDeductStock}
+          hasCartItems={activeTotals.itemCount > 0}
           headerSlot={modeSwitchSlot}
         />
       </div>
@@ -579,7 +580,7 @@ export function PosPage() {
 
       {/* Mobile / Portrait Floating Cart Bar */}
       {activeTotals.itemCount > 0 && (
-        <div className="fixed inset-x-3 bottom-[76px] z-20 lg:hidden md:bottom-4 md:left-[88px]">
+        <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 lg:hidden md:bottom-4 md:left-[88px]">
           <button
             type="button"
             onClick={() => setMobileCartOpen(true)}

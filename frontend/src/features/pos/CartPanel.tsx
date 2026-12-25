@@ -155,7 +155,7 @@ export function CartPanel({
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Nama Pelanggan"
-              className="min-h-[40px] w-full rounded-full border border-[#E2E8F0] bg-[#F1F5F9] pl-3.5 pr-8 text-xs font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15"
+              className="min-h-[40px] w-full rounded-full border border-[#E2E8F0] bg-[#F1F5F9] pl-3.5 pr-8 text-base font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15 sm:text-xs"
             />
             <Pencil className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
           </div>
@@ -164,7 +164,7 @@ export function CartPanel({
             <select
               value={orderChannel}
               onChange={(e) => setOrderChannel(e.target.value as OrderChannel)}
-              className="min-h-[40px] w-full appearance-none rounded-full border border-[#E2E8F0] bg-[#F8FAFC] pl-3 pr-7 text-xs font-semibold text-[#0F172A] focus:border-[#0A56C8] focus:outline-none"
+              className="min-h-[40px] w-full appearance-none rounded-full border border-[#E2E8F0] bg-[#F8FAFC] pl-3 pr-7 text-base font-semibold text-[#0F172A] focus:border-[#0A56C8] focus:outline-none sm:text-xs"
             >
               {CHANNELS.map((ch) => (
                 <option key={ch.value} value={ch.value}>
@@ -237,7 +237,7 @@ export function CartPanel({
                           value={item.notes}
                           onChange={(e) => updateNotes(item.signature, e.target.value)}
                           placeholder="Catatan item..."
-                          className="h-8 w-full rounded-lg border border-transparent bg-[#F8FAFC] px-2.5 text-[11px] text-[#334155] placeholder:text-[#94A3B8] transition-colors hover:border-[#E2E8F0] focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+                          className="h-9 w-full rounded-lg border border-transparent bg-[#F8FAFC] px-2.5 text-base text-[#334155] placeholder:text-[#94A3B8] transition-colors hover:border-[#E2E8F0] focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:h-8 sm:text-[11px]"
                         />
                       </div>
 
@@ -245,21 +245,21 @@ export function CartPanel({
                         <button
                           type="button"
                           onClick={() => updateQty(item.signature, -1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-[#E2E8F0]"
+                          className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-[#E2E8F0]"
                           aria-label="Kurangi"
                         >
-                          <Minus className="h-3 w-3" />
+                          <Minus className="h-3.5 w-3.5" />
                         </button>
-                        <span className="min-w-[18px] text-center text-xs font-bold text-[#0F172A] tabular-nums">
+                        <span className="min-w-[20px] text-center text-xs font-bold text-[#0F172A] tabular-nums">
                           {item.quantity}
                         </span>
                         <button
                           type="button"
                           onClick={() => updateQty(item.signature, 1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0A56C8] text-white hover:bg-[#0844A0]"
+                          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0A56C8] text-white hover:bg-[#0844A0]"
                           aria-label="Tambah"
                         >
-                          <Plus className="h-3 w-3" strokeWidth={2.5} />
+                          <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
                         </button>
                       </div>
                     </div>
@@ -272,7 +272,7 @@ export function CartPanel({
       </div>
 
       {/* Minimal Elevated Footer: Collapsible Promo/Voucher + Totals + Pay Button */}
-      <div className="shrink-0 p-3 pt-1">
+      <div className="shrink-0 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-1 lg:pb-3">
         <div className="space-y-2.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 shadow-sm">
           {/* Collapsible Promo / Diskon / Voucher Dropdown */}
           <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
@@ -309,7 +309,7 @@ export function CartPanel({
                         if (!v) setDiscount(null, 0);
                         else setDiscount(v as 'nominal' | 'percentage', discountValue);
                       }}
-                      className="h-9 w-[96px] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-xs font-semibold text-[#0F172A]"
+                      className="h-10 w-[104px] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-base font-semibold text-[#0F172A] sm:h-9 sm:w-[96px] sm:text-xs"
                     >
                       <option value="">Tidak ada</option>
                       <option value="nominal">Rp</option>
@@ -323,7 +323,7 @@ export function CartPanel({
                         value={discountValue || ''}
                         onChange={(e) => setDiscount(discountType, Number(e.target.value || 0))}
                         placeholder={discountType === 'percentage' ? '0–100' : 'Nominal Rp'}
-                        className="h-9 min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold tabular-nums focus:border-[#0A56C8] focus:outline-none"
+                        className="h-10 min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-semibold tabular-nums focus:border-[#0A56C8] focus:outline-none sm:h-9 sm:text-xs"
                       />
                     )}
                   </div>
@@ -357,7 +357,7 @@ export function CartPanel({
                         value={voucherInput}
                         onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
                         placeholder="Contoh: GLAEZE10"
-                        className="h-9 min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium uppercase placeholder:normal-case placeholder:text-[#94A3B8] focus:border-[#0A56C8] focus:outline-none"
+                        className="h-10 min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-medium uppercase placeholder:normal-case placeholder:text-[#94A3B8] focus:border-[#0A56C8] focus:outline-none sm:h-9 sm:text-xs"
                       />
                       <Button
                         variant="outline"

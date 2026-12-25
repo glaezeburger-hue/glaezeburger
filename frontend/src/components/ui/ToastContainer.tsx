@@ -31,7 +31,7 @@ export function ToastContainer() {
   if (!toasts.length) return null;
 
   return (
-    <div className="pointer-events-none fixed right-4 top-4 z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2">
+    <div className="pointer-events-none fixed right-4 top-[calc(1rem+env(safe-area-inset-top))] z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2">
       {toasts.map((toast) => {
         const cfg = styles[toast.type];
         const Icon = cfg.icon;

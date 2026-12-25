@@ -71,11 +71,17 @@ export function QrisModal({
             {formatRupiah(charge?.amount ?? transaction.total_amount)}
           </p>
 
-          <div className="my-5 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
+          <div className="my-5 flex w-full max-w-[252px] items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
             {charge?.qris_string ? (
-              <QRCodeSVG value={charge.qris_string} size={220} level="M" includeMargin />
+              <QRCodeSVG
+                value={charge.qris_string}
+                size={220}
+                level="M"
+                includeMargin
+                style={{ width: '100%', maxWidth: '220px', height: 'auto' }}
+              />
             ) : (
-              <div className="flex h-[220px] w-[220px] items-center justify-center rounded-xl bg-[#F1F5F9] px-4 text-xs text-[#64748B]">
+              <div className="flex aspect-square w-full max-w-[220px] items-center justify-center rounded-xl bg-[#F1F5F9] px-4 text-xs text-[#64748B]">
                 QRIS dinamis belum tersedia. Pastikan payload statis dikonfigurasi di server.
               </div>
             )}

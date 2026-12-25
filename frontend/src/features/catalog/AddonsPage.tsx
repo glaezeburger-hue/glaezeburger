@@ -198,7 +198,7 @@ export function AddonsPage({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari nama add-on..."
-            className="min-h-[42px] w-full rounded-xl border border-[#E2E8F0] bg-white pl-9 pr-3 text-xs focus:border-[#0A56C8] focus:outline-none"
+            className="min-h-[42px] w-full rounded-xl border border-[#E2E8F0] bg-white pl-9 pr-3 text-base focus:border-[#0A56C8] focus:outline-none sm:text-xs"
           />
         </div>
 
@@ -207,62 +207,119 @@ export function AddonsPage({
         ) : !(addonsQuery.data?.length) ? (
           <EmptyState icon={<PlusCircle className="h-6 w-6" />} title="Belum ada add-on" />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
-            <table className="w-full min-w-[700px] text-left text-xs">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Nama Add-on</th>
-                  <th className="px-4 py-3 font-semibold text-right">HPP</th>
-                  <th className="px-4 py-3 font-semibold text-right">Harga Jual</th>
-                  <th className="px-4 py-3 font-semibold text-right">Margin</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
-                {addonsQuery.data.map((a) => (
-                  <tr key={a.id} className="hover:bg-[#F8FAFC]">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-[#0F172A]">{a.name}</p>
+          <>
+            {/* Mobile Card View */}
+            <div className="space-y-2.5 md:hidden">
+              {addonsQuery.data.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm tabular-nums"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#0F172A]">{a.name}</p>
                       {(a.raw_materials?.length ?? 0) > 0 && (
-                        <p className="text-[11px] text-[#64748B]">
+                        <p className="mt-0.5 text-[11px] text-[#64748B]">
                           {a.raw_materials?.map((r) => `${r.quantity} ${r.unit} ${r.name}`).join(', ')}
                         </p>
                       )}
-                    </td>
-                    <td className="px-4 py-3 text-right text-[#64748B]">{formatRupiah(a.cost_price ?? 0)}</td>
-                    <td className="px-4 py-3 text-right font-bold text-[#0F172A]">
-                      {formatRupiah(a.selling_price)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold text-emerald-700">
-                      {a.gross_margin !== null && a.gross_margin !== undefined ? `${a.gross_margin}%` : '-'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={a.is_active ? 'success' : 'default'}>
-                        {a.is_active ? 'Aktif' : 'Nonaktif'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1.5">
-                        <Button variant="outline" size="sm" onClick={() => openEdit(a)}>
-                          <Pencil className="h-3.5 w-3.5" />
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-[#EF4444] hover:bg-red-50"
-                          onClick={() => setDeleteTarget(a)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
+                    </div>
+                    <Badge variant={a.is_active ? 'success' : 'default'}>
+                      {a.is_active ? 'Aktif' : 'Nonaktif'}
+                    </Badge>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-2.5 text-xs">
+                    <div>
+                      <p className="text-[10px] text-[#64748B]">HPP</p>
+                      <p className="font-semibold text-[#475569]">{formatRupiah(a.cost_price ?? 0)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-[#64748B]">Harga Jual</p>
+                      <p className="font-bold text-[#0F172A]">{formatRupiah(a.selling_price)}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] text-[#64748B]">Margin</p>
+                      <p className="font-semibold text-emerald-700">
+                        {a.gross_margin !== null && a.gross_margin !== undefined ? `${a.gross_margin}%` : '-'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(a)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="border border-red-200 text-[#EF4444] hover:bg-red-50"
+                      onClick={() => setDeleteTarget(a)}
+                      aria-label="Hapus add-on"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
+              <table className="w-full min-w-[700px] text-left text-xs">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Nama Add-on</th>
+                    <th className="px-4 py-3 font-semibold text-right">HPP</th>
+                    <th className="px-4 py-3 font-semibold text-right">Harga Jual</th>
+                    <th className="px-4 py-3 font-semibold text-right">Margin</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold text-right">Aksi</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
+                  {addonsQuery.data.map((a) => (
+                    <tr key={a.id} className="hover:bg-[#F8FAFC]">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-[#0F172A]">{a.name}</p>
+                        {(a.raw_materials?.length ?? 0) > 0 && (
+                          <p className="text-[11px] text-[#64748B]">
+                            {a.raw_materials?.map((r) => `${r.quantity} ${r.unit} ${r.name}`).join(', ')}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right text-[#64748B]">{formatRupiah(a.cost_price ?? 0)}</td>
+                      <td className="px-4 py-3 text-right font-bold text-[#0F172A]">
+                        {formatRupiah(a.selling_price)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-emerald-700">
+                        {a.gross_margin !== null && a.gross_margin !== undefined ? `${a.gross_margin}%` : '-'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={a.is_active ? 'success' : 'default'}>
+                          {a.is_active ? 'Aktif' : 'Nonaktif'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1.5">
+                          <Button variant="outline" size="sm" onClick={() => openEdit(a)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-[#EF4444] hover:bg-red-50"
+                            onClick={() => setDeleteTarget(a)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
       <Modal

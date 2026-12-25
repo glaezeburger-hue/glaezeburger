@@ -206,7 +206,7 @@ export function VouchersPage() {
             value={rewardValue}
             onChange={(e) => setRewardValue(e.target.value)}
           />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
               type="number"
               min={0}

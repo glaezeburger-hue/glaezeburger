@@ -155,12 +155,12 @@ export function KdsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => setSoundEnabled((v) => !v)}
             className={cn(
-              'flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors',
+              'flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors sm:flex-none',
               soundEnabled
                 ? 'border-blue-200 bg-[#EFF6FF] text-[#0A56C8]'
                 : 'border-[#E2E8F0] bg-white text-[#64748B]'
@@ -172,6 +172,7 @@ export function KdsPage() {
 
           <Button
             variant="outline"
+            className="flex-1 sm:flex-none"
             disabled={ordersQuery.isFetching}
             onClick={() => ordersQuery.refetch()}
           >

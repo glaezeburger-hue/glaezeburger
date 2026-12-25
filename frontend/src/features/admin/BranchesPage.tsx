@@ -189,7 +189,7 @@ export function BranchesPage({
               <div key={b.id} className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-base font-bold text-[#0F172A]">{b.name}</h2>
                       <Badge variant="primary">{b.code}</Badge>
                       <Badge variant={b.is_active ? 'success' : 'danger'}>
@@ -251,13 +251,13 @@ export function BranchesPage({
         }
       >
         <div className="space-y-3.5">
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
               <Input label="Nama Cabang" value={name} onChange={(e) => setName(e.target.value)} placeholder="GLÆZE Bekasi" />
             </div>
             <Input label="Kode" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="CNS" maxLength={10} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label="Kota" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Bekasi" />
             <Input label="No. Telepon" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="08..." />
           </div>
@@ -267,7 +267,7 @@ export function BranchesPage({
             <p className="text-xs font-bold text-[#0F172A]">Identitas Struk Thermal (58mm)</p>
             <Input label="Header Struk" value={receiptHeader} onChange={(e) => setReceiptHeader(e.target.value)} />
             <Input label="Footer Struk" value={receiptFooter} onChange={(e) => setReceiptFooter(e.target.value)} />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input label="Instagram" value={receiptInstagram} onChange={(e) => setReceiptInstagram(e.target.value)} />
               <Input label="TikTok" value={receiptTiktok} onChange={(e) => setReceiptTiktok(e.target.value)} />
             </div>

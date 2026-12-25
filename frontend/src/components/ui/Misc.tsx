@@ -45,23 +45,25 @@ export function Pagination({
   if (!meta || meta.last_page <= 1) return null;
 
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-2.5">
-      <p className="text-xs text-[#64748B] tabular-nums">
+    <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+      <p className="text-center text-xs text-[#64748B] tabular-nums sm:text-left">
         Menampilkan <span className="font-semibold text-[#0F172A]">{meta.from ?? 0}</span>–
         <span className="font-semibold text-[#0F172A]">{meta.to ?? 0}</span> dari{' '}
         <span className="font-semibold text-[#0F172A]">{meta.total}</span> data
       </p>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-center gap-1.5 sm:justify-end">
         <Button
           variant="outline"
           size="sm"
           disabled={meta.current_page <= 1}
           onClick={() => onPageChange(meta.current_page - 1)}
+          aria-label="Halaman sebelumnya"
         >
           <ChevronLeft className="h-4 w-4" />
-          Sebelumnya
+          <span className="hidden sm:inline">Sebelumnya</span>
+          <span className="sm:hidden">Prev</span>
         </Button>
-        <span className="px-2 text-xs font-semibold text-[#334155] tabular-nums">
+        <span className="min-w-[52px] px-2 text-center text-xs font-semibold text-[#334155] tabular-nums">
           {meta.current_page} / {meta.last_page}
         </span>
         <Button
@@ -69,8 +71,10 @@ export function Pagination({
           size="sm"
           disabled={meta.current_page >= meta.last_page}
           onClick={() => onPageChange(meta.current_page + 1)}
+          aria-label="Halaman berikutnya"
         >
-          Berikutnya
+          <span className="hidden sm:inline">Berikutnya</span>
+          <span className="sm:hidden">Next</span>
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>

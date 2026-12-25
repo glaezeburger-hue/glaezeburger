@@ -130,7 +130,7 @@ export function OrdersPage() {
                 setPage(1);
               }}
               placeholder="No. invoice atau nama pelanggan..."
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
             />
           </div>
 
@@ -140,7 +140,7 @@ export function OrdersPage() {
               setPaymentMethod(e.target.value);
               setPage(1);
             }}
-            className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A] lg:col-span-2"
+            className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base font-medium text-[#0F172A] sm:text-xs lg:col-span-2"
           >
             <option value="">Semua Metode</option>
             <option value="Cash">Cash</option>
@@ -153,7 +153,7 @@ export function OrdersPage() {
               setPaymentStatus(e.target.value);
               setPage(1);
             }}
-            className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A] lg:col-span-2"
+            className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base font-medium text-[#0F172A] sm:text-xs lg:col-span-2"
           >
             <option value="">Semua Status</option>
             <option value="Paid">Lunas</option>
@@ -162,7 +162,7 @@ export function OrdersPage() {
             <option value="Expired">Kedaluwarsa (QRIS)</option>
           </select>
 
-          <div className="grid min-w-0 grid-cols-2 gap-2 sm:col-span-2 lg:col-span-4">
+          <div className="grid min-w-0 grid-cols-1 gap-2 sm:col-span-2 sm:grid-cols-2 lg:col-span-4">
             <input
               type="date"
               value={dateFrom}
@@ -170,7 +170,7 @@ export function OrdersPage() {
                 setDateFrom(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               title="Dari tanggal"
             />
             <input
@@ -180,7 +180,7 @@ export function OrdersPage() {
                 setDateTo(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               title="Sampai tanggal"
             />
           </div>
@@ -197,7 +197,82 @@ export function OrdersPage() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+            {/* Mobile Card View */}
+            <div className="space-y-2.5 md:hidden">
+              {txQuery.data.data.map((tx) => {
+                const isVoided = tx.payment_status === 'Voided';
+                return (
+                  <div
+                    key={tx.id}
+                    className={`rounded-2xl border p-3.5 shadow-sm tabular-nums ${
+                      isVoided
+                        ? 'border-red-200 bg-red-50/40'
+                        : 'border-[#E2E8F0] bg-white'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-[#0F172A]">
+                            {tx.invoice_number}
+                          </span>
+                          {tx.is_imported && (
+                            <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                              Import
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#64748B]">
+                          {formatDateTime(tx.created_at)}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          tx.payment_status === 'Paid'
+                            ? 'success'
+                            : tx.payment_status === 'Pending'
+                            ? 'warning'
+                            : 'danger'
+                        }
+                      >
+                        {translatePaymentStatus(tx.payment_status)}
+                      </Badge>
+                    </div>
+
+                    <div className="mt-2.5 flex items-end justify-between gap-2 border-t border-[#E2E8F0] pt-2.5">
+                      <div className="min-w-0 text-xs">
+                        <p className="truncate font-semibold text-[#0F172A]">
+                          {tx.customer_name || '-'}
+                        </p>
+                        <p className="text-[11px] text-[#64748B]">
+                          {translateChannel(tx.order_channel)} • {tx.payment_method}
+                        </p>
+                      </div>
+                      <p
+                        className={`shrink-0 text-sm font-bold ${
+                          isVoided ? 'text-[#94A3B8] line-through' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {formatRupiah(tx.total_amount)}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <Button variant="outline" size="sm" className="w-full" onClick={() => setSelectedTx(tx)}>
+                        <Eye className="h-3.5 w-3.5" />
+                        Detail
+                      </Button>
+                      <Button variant="secondary" size="sm" className="w-full" onClick={() => handleOpenReceipt(tx.id)}>
+                        <Printer className="h-3.5 w-3.5" />
+                        Struk
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
               <table className="w-full min-w-[780px] text-left text-xs">
                 <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                   <tr>

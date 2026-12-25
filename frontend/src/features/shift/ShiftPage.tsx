@@ -245,7 +245,7 @@ export function ShiftPage() {
                   Dibuka oleh {activeShift.opened_by || 'Kasir'} • {formatDateTime(activeShift.opened_at)}
                 </p>
               </div>
-              <div className="text-right">
+              <div className="sm:text-right">
                 <p className="text-[11px] font-medium text-[#64748B]">Estimasi Saldo Laci</p>
                 <p className="text-2xl font-bold text-[#0A56C8] tabular-nums">
                   {formatRupiah(summary.expected_balance)}
@@ -296,7 +296,55 @@ export function ShiftPage() {
             />
           ) : (
             <>
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+              {/* Mobile Card View */}
+              <div className="space-y-2.5 md:hidden">
+                {historyQuery.data.data.map((s) => (
+                  <div
+                    key={s.id}
+                    className="rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm tabular-nums"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0F172A]">Shift #{s.id}</p>
+                        <p className="text-[11px] text-[#64748B]">
+                          {s.opened_by || '-'} • {formatDateTime(s.closed_at)}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          (s.difference ?? 0) === 0
+                            ? 'success'
+                            : (s.difference ?? 0) < 0
+                            ? 'danger'
+                            : 'warning'
+                        }
+                      >
+                        Selisih {formatRupiah(s.difference)}
+                      </Badge>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#E2E8F0] pt-2.5 text-xs">
+                      <div className="rounded-xl bg-[#F8FAFC] px-2.5 py-2">
+                        <p className="text-[10px] font-medium text-[#64748B]">Tunai</p>
+                        <p className="font-semibold text-[#0F172A]">{formatRupiah(s.total_cash_sales)}</p>
+                      </div>
+                      <div className="rounded-xl bg-[#F8FAFC] px-2.5 py-2">
+                        <p className="text-[10px] font-medium text-[#64748B]">QRIS</p>
+                        <p className="font-semibold text-[#0F172A]">{formatRupiah(s.total_qris_sales)}</p>
+                      </div>
+                      <div className="rounded-xl bg-[#F8FAFC] px-2.5 py-2">
+                        <p className="text-[10px] font-medium text-[#64748B]">Seharusnya</p>
+                        <p className="font-semibold text-[#0F172A]">{formatRupiah(s.expected_balance)}</p>
+                      </div>
+                      <div className="rounded-xl bg-[#EFF6FF] px-2.5 py-2">
+                        <p className="text-[10px] font-medium text-[#0A56C8]">Aktual</p>
+                        <p className="font-bold text-[#0F172A]">{formatRupiah(s.closing_balance)}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm md:block">
                 <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                     <tr>
