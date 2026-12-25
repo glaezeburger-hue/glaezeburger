@@ -13,10 +13,14 @@ use Illuminate\View\View;
 class AuthenticatedSessionController extends Controller
 {
     /**
-     * Display the login view.
+     * Display the login view (defaults to the new React SPA login unless ?legacy=1).
      */
-    public function create(): View
+    public function create(Request $request): View|RedirectResponse
     {
+        if (!$request->boolean('legacy')) {
+            return redirect('/app/login');
+        }
+
         return view('auth.login');
     }
 
