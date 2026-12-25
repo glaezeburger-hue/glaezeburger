@@ -189,8 +189,8 @@ export function PeriodFilterBar({
       {/* Expandable custom date range picker */}
       {customOpen && (
         <div className="flex flex-col gap-2.5 border-t border-[#F1F5F9] pt-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-[140px]">
+          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-end">
+            <div className="min-w-0 sm:w-40">
               <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#64748B]">
                 Dari Tanggal
               </label>
@@ -199,11 +199,11 @@ export function PeriodFilterBar({
                 value={draftFrom}
                 max={draftTo || todayIso}
                 onChange={(e) => setDraftFrom(e.target.value)}
-                className="min-h-[38px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15"
+                className="block h-[40px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base font-semibold leading-none text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15 sm:text-xs"
               />
             </div>
             <span className="hidden pb-2.5 text-xs font-medium text-[#94A3B8] sm:inline">s/d</span>
-            <div className="min-w-[140px]">
+            <div className="min-w-0 sm:w-40">
               <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#64748B]">
                 Sampai Tanggal
               </label>
@@ -213,14 +213,14 @@ export function PeriodFilterBar({
                 min={draftFrom || undefined}
                 max={todayIso}
                 onChange={(e) => setDraftTo(e.target.value)}
-                className="min-h-[38px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15"
+                className="block h-[40px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base font-semibold leading-none text-[#0F172A] focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15 sm:text-xs"
               />
             </div>
             <button
               type="button"
               onClick={handleApply}
               disabled={!draftFrom || !draftTo}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#0A56C8] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0844A0] disabled:opacity-50"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#0A56C8] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0844A0] disabled:opacity-50 sm:w-auto"
             >
               <Check className="h-3.5 w-3.5" />
               Terapkan

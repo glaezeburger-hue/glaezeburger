@@ -130,18 +130,18 @@ export function ImportDataPage() {
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'QRIS')}
-                className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm"
+                className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base sm:text-sm"
               >
                 <option value="Cash">Tunai (Cash)</option>
                 <option value="QRIS">QRIS</option>
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="mb-1.5 block text-xs font-semibold text-[#334155]">Channel Pesanan</label>
               <select
                 value={orderChannel}
                 onChange={(e) => setOrderChannel(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm"
+                className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base sm:text-sm"
               >
                 <option value="pos">POS</option>
                 <option value="takeaway">Takeaway</option>
@@ -252,13 +252,13 @@ export function ImportDataPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="min-w-0">
                 <label className="mb-1.5 block text-xs font-semibold text-[#334155]">Diskon (Opsional)</label>
                 <select
                   value={discountType}
                   onChange={(e) => setDiscountType(e.target.value as '' | 'percentage' | 'nominal')}
-                  className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-xs"
+                  className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base sm:text-xs"
                 >
                   <option value="">Tanpa Diskon</option>
                   <option value="nominal">Nominal (Rp)</option>

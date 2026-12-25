@@ -145,11 +145,11 @@ export function ImportCartPanel({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden bg-white">
       {/* Header */}
       <div className="shrink-0 space-y-2.5 border-b border-amber-100 bg-amber-50/40 px-4 pt-3.5 pb-3">
         <div className="relative flex items-center justify-center">
-          <div className="text-center">
+          <div className="min-w-0 px-9 text-center">
             <h2 className="flex items-center justify-center gap-1.5 text-base font-bold tracking-tight text-[#0F172A]">
               <History className="h-4 w-4 text-amber-600" />
               Import Data Transaksi
@@ -180,9 +180,9 @@ export function ImportCartPanel({
           )}
         </div>
 
-        {/* Date + Optional Time */}
-        <div className="grid grid-cols-12 gap-2">
-          <div className="col-span-7 min-w-0">
+        {/* Date + Optional Time (iOS Safari safe) */}
+        <div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="min-w-0 overflow-hidden">
             <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-amber-800">
               Tanggal Transaksi
             </label>
@@ -191,10 +191,10 @@ export function ImportCartPanel({
               max={todayIso}
               value={transactionDate}
               onChange={(e) => setTransactionDate(e.target.value)}
-              className="min-h-[40px] w-full min-w-0 rounded-xl border border-amber-200 bg-white px-2.5 text-base font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15 sm:text-xs"
+              className="block h-[42px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-amber-200 bg-white px-3 text-base font-semibold leading-none text-[#0F172A] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15 sm:text-xs"
             />
           </div>
-          <div className="col-span-5 min-w-0">
+          <div className="min-w-0 overflow-hidden">
             <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#64748B]">
               Jam (Opsional)
             </label>
@@ -202,34 +202,37 @@ export function ImportCartPanel({
               type="time"
               value={transactionTime}
               onChange={(e) => setTransactionTime(e.target.value)}
-              className="min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-base font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15 sm:text-xs"
+              className="block h-[42px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-white px-3 text-base font-semibold leading-none text-[#0F172A] focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15 sm:text-xs"
             />
           </div>
         </div>
 
         {/* Customer Name + Channel */}
-        <div className="grid grid-cols-12 gap-2">
-          <div className="relative col-span-7 min-w-0">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
             <input
               type="text"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Nama Pelanggan"
-              className="min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white pl-3 pr-8 text-base font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:border-amber-500 focus:outline-none sm:text-xs"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white pl-3 pr-8 text-base font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:border-amber-500 focus:outline-none sm:text-xs"
             />
             <Pencil className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
           </div>
-          <select
-            value={orderChannel}
-            onChange={(e) => setOrderChannel(e.target.value as OrderChannel)}
-            className="col-span-5 min-h-[40px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-base font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none sm:text-xs"
-          >
-            {CHANNELS.map((ch) => (
-              <option key={ch.value} value={ch.value}>
-                {ch.label}
-              </option>
-            ))}
-          </select>
+          <div className="relative w-[132px] shrink-0">
+            <select
+              value={orderChannel}
+              onChange={(e) => setOrderChannel(e.target.value as OrderChannel)}
+              className="min-h-[42px] w-full min-w-0 appearance-none rounded-xl border border-[#E2E8F0] bg-white pl-3 pr-7 text-base font-semibold text-[#0F172A] focus:border-amber-500 focus:outline-none sm:text-xs"
+            >
+              {CHANNELS.map((ch) => (
+                <option key={ch.value} value={ch.value}>
+                  {ch.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+          </div>
         </div>
 
         {/* Platform Commission (only shown for GoFood / GrabFood / ShopeeFood) */}
@@ -475,7 +478,7 @@ export function ImportCartPanel({
 
         {/* Payment Method + Deduct Stock Toggle */}
         <div className="flex items-center justify-between gap-2">
-          <div className="grid flex-1 grid-cols-2 gap-1.5 rounded-xl bg-[#F1F5F9] p-1">
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5 rounded-xl bg-[#F1F5F9] p-1">
             <button
               type="button"
               onClick={() => setPaymentMethod('Cash')}
@@ -504,7 +507,7 @@ export function ImportCartPanel({
             </button>
           </div>
 
-          <label className="flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[11px] font-semibold text-[#334155]">
+          <label className="flex min-h-[42px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[11px] font-semibold text-[#334155]">
             <input
               type="checkbox"
               checked={deductStock}
@@ -517,7 +520,7 @@ export function ImportCartPanel({
 
         {/* Real-time Stock Conflict Alert */}
         {hasStockConflict && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
             <span className="flex items-center gap-1.5 font-semibold">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               {conflictingItems.length} item melebihi stok

@@ -611,7 +611,7 @@ export function PosPage() {
           onClick={() => setMobileCartOpen(false)}
         >
           <div
-            className="flex h-full w-full max-w-[400px] flex-col bg-white shadow-xl"
+            className="flex h-full w-full min-w-0 flex-col overflow-x-hidden bg-white shadow-xl sm:max-w-[400px]"
             onClick={(e) => e.stopPropagation()}
           >
             {isImportMode ? (

@@ -170,7 +170,7 @@ export function OrdersPage() {
                 setDateFrom(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
+              className="block h-[42px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base leading-none focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               title="Dari tanggal"
             />
             <input
@@ -180,7 +180,7 @@ export function OrdersPage() {
                 setDateTo(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
+              className="block h-[42px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base leading-none focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               title="Sampai tanggal"
             />
           </div>

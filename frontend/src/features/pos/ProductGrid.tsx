@@ -97,7 +97,7 @@ export function ProductGrid({
       {/* Clean Search + Mode Switch + Category Tiles Bar */}
       <div className="shrink-0 space-y-3 px-4 pt-3.5 pb-2 sm:px-5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[200px] flex-1">
+          <div className="relative w-full min-w-0 sm:min-w-[200px] sm:flex-1">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
             <input
               type="search"

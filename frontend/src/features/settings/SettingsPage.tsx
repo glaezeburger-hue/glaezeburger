@@ -910,28 +910,28 @@ export function SettingsPage() {
                 <div className="space-y-4 lg:col-span-7">
                   <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm space-y-3">
                     <h2 className="text-sm font-bold text-[#0F172A]">Opsi &amp; Elemen Cetak</h2>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="min-w-0">
                         <label className="mb-1.5 block text-xs font-semibold text-[#334155]">
                           Lebar Kertas
                         </label>
                         <select
                           value={receiptPaperWidth}
                           onChange={(e) => setReceiptPaperWidth(e.target.value as '58mm' | '80mm')}
-                          className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm"
+                          className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base sm:text-sm"
                         >
                           <option value="58mm">58mm (VSC MP-58A)</option>
                           <option value="80mm">80mm (Lebar)</option>
                         </select>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="mb-1.5 block text-xs font-semibold text-[#334155]">
                           Jumlah Rangkap
                         </label>
                         <select
                           value={receiptCopies}
                           onChange={(e) => setReceiptCopies(e.target.value)}
-                          className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm"
+                          className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base sm:text-sm"
                         >
                           <option value="1">1x (Pelanggan)</option>
                           <option value="2">2x (Pelanggan + Dapur)</option>
@@ -1402,7 +1402,7 @@ export function SettingsPage() {
                       <option value="stock">Stok</option>
                     </select>
                   </div>
-                  <div className="w-full sm:w-36">
+                  <div className="w-full min-w-0 sm:w-36">
                     <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#64748B]">
                       Dari
                     </label>
@@ -1413,10 +1413,10 @@ export function SettingsPage() {
                         setAuditFrom(e.target.value);
                         setAuditPage(1);
                       }}
-                      className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base sm:text-xs"
+                      className="block h-[40px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base leading-none sm:text-xs"
                     />
                   </div>
-                  <div className="w-full sm:w-36">
+                  <div className="w-full min-w-0 sm:w-36">
                     <label className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#64748B]">
                       Sampai
                     </label>
@@ -1427,7 +1427,7 @@ export function SettingsPage() {
                         setAuditTo(e.target.value);
                         setAuditPage(1);
                       }}
-                      className="min-h-[38px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base sm:text-xs"
+                      className="block h-[40px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base leading-none sm:text-xs"
                     />
                   </div>
                 </div>

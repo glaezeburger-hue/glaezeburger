@@ -112,11 +112,11 @@ export function CartPanel({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden bg-white">
       {/* Header */}
       <div className="shrink-0 space-y-2.5 border-b border-[#F1F5F9] px-4 pt-3.5 pb-3">
         <div className="relative flex items-center justify-center">
-          <div className="text-center">
+          <div className="min-w-0 px-9 text-center">
             <h2 className="text-base font-bold tracking-tight text-[#0F172A]">
               Ringkasan Pesanan
             </h2>

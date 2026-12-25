@@ -203,7 +203,7 @@ export function VariationModal({
                       type="button"
                       onClick={() => toggleOption(group.id, opt.id, group.type, group.is_required)}
                       className={cn(
-                        'flex min-h-[50px] flex-col items-start justify-center rounded-2xl border-2 px-3.5 py-2 text-left transition-colors duration-150',
+                        'flex min-h-[50px] min-w-0 flex-col items-start justify-center rounded-2xl border-2 px-3.5 py-2 text-left transition-colors duration-150',
                         selected
                           ? isNegative
                             ? 'border-red-400 bg-red-50 text-red-700'

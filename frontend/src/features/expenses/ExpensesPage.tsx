@@ -385,7 +385,7 @@ export function ExpensesPage() {
           </div>
 
           {tab === 'expenses' ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" onClick={() => setCatModalOpen(true)}>
                 <Plus className="h-4 w-4" />
                 Kategori
@@ -411,9 +411,9 @@ export function ExpensesPage() {
             { label: 'Biaya Operasional', value: formatRupiah(pageMetrics.totalOps), color: 'text-[#0F172A]' },
             { label: 'Kerugian Wastage', value: formatRupiah(pageMetrics.wasteLoss), color: 'text-[#EF4444]' },
           ].map((stat) => (
-            <div key={stat.label} className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
+            <div key={stat.label} className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm sm:p-4">
               <p className="text-[11px] font-medium text-[#64748B]">{stat.label}</p>
-              <p className={cn('mt-1 text-lg font-bold tabular-nums', stat.color)}>{stat.value}</p>
+              <p className={cn('mt-1 truncate text-base font-bold tabular-nums sm:text-lg', stat.color)}>{stat.value}</p>
             </div>
           ))}
         </div>
@@ -472,7 +472,7 @@ export function ExpensesPage() {
                 setDateFrom(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
+              className="block h-[42px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base leading-none focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               title="Dari tanggal"
             />
             <input
@@ -482,7 +482,7 @@ export function ExpensesPage() {
                 setDateTo(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
+              className="block h-[42px] w-full min-w-0 max-w-full appearance-none overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base leading-none focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-xs"
               title="Sampai tanggal"
             />
           </div>
@@ -752,7 +752,7 @@ export function ExpensesPage() {
             <select
               value={expCatId}
               onChange={(e) => setExpCatId(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+              className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-sm"
             >
               <option value="">Pilih kategori...</option>
               {categories.map((c) => (
@@ -767,12 +767,12 @@ export function ExpensesPage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input type="date" label="Tanggal" value={expDate} onChange={(e) => setExpDate(e.target.value)} />
-            <div>
+            <div className="min-w-0">
               <label className="mb-1.5 block text-xs font-semibold text-[#334155]">Metode Bayar</label>
               <select
                 value={expMethod}
                 onChange={(e) => setExpMethod(e.target.value as 'Cash' | 'Transfer' | 'QRIS')}
-                className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+                className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base focus:border-[#0A56C8] focus:bg-white focus:outline-none sm:text-sm"
               >
                 <option value="Cash">Tunai (Cash)</option>
                 <option value="Transfer">Transfer Bank</option>
@@ -945,7 +945,7 @@ export function ExpensesPage() {
             <select
               value={wasteMatId}
               onChange={(e) => setWasteMatId(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm"
+              className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base sm:text-sm"
             >
               <option value="">Pilih bahan baku...</option>
               {allMaterials.map((m) => (
@@ -964,7 +964,7 @@ export function ExpensesPage() {
             <select
               value={wasteReason}
               onChange={(e) => setWasteReason(e.target.value as 'expired' | 'damaged' | 'spillage' | 'other')}
-              className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm"
+              className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-base sm:text-sm"
             >
               {WASTAGE_REASONS.map((r) => (
                 <option key={r.value} value={r.value}>{r.label}</option>
