@@ -24,7 +24,7 @@ class ExpenseResource extends JsonResource
             'amount' => (float) $this->amount,
             'expense_date' => $this->expense_date?->toDateString(),
             'payment_method' => $this->payment_method,
-            'receipt_url' => $this->receipt_image ? asset('storage/' . $this->receipt_image) : null,
+            'receipt_url' => \App\Support\MediaStorage::url($this->receipt_image),
             'notes' => $this->notes,
             'restock_items' => $this->whenLoaded('restockItems', fn () => $this->restockItems->map(fn ($r) => [
                 'id' => (int) $r->id,

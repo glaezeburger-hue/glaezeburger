@@ -44,6 +44,18 @@ Route::get('/up', function () {
     }
 })->name('health.up');
 
+// New React 19 Offline-First SPA (served from public/spa/index.html, zero conflict with legacy Blade routes)
+Route::get('/app/{any?}', function () {
+    $spaIndex = public_path('spa/index.html');
+    if (!is_file($spaIndex)) {
+        abort(404, 'SPA build belum tersedia. Jalankan npm --prefix frontend run build.');
+    }
+    return response()->file($spaIndex, [
+        'Content-Type' => 'text/html; charset=UTF-8',
+        'Cache-Control' => 'no-cache, must-revalidate',
+    ]);
+})->where('any', '.*')->name('spa.index');
+
 Route::middleware(['auth', 'branch'])->group(function () {
     
     // ==========================================

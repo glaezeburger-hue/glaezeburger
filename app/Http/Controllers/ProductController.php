@@ -108,7 +108,7 @@ class ProductController extends Controller
         $validated['slug'] = $slug;
 
         if ($request->hasFile('image')) {
-            $validated['image_path'] = $request->file('image')->store('products', 'public');
+            $validated['image_path'] = \App\Support\MediaStorage::store($request->file('image'), 'products');
         }
 
         // Handle recipe-based stock
@@ -228,10 +228,8 @@ class ProductController extends Controller
 
         if ($request->hasFile('image')) {
             // Delete old image
-            if ($product->image_path) {
-                Storage::disk('public')->delete($product->image_path);
-            }
-            $validated['image_path'] = $request->file('image')->store('products', 'public');
+            \App\Support\MediaStorage::delete($product->image_path);
+            $validated['image_path'] = \App\Support\MediaStorage::store($request->file('image'), 'products');
         }
 
         // Handle recipe-based stock
@@ -344,11 +342,11 @@ class ProductController extends Controller
             $newProduct = $product->replicate();
             $newProduct->branch_id = $targetBranchId;
 
-            if ($product->image_path && Storage::disk('public')->exists($product->image_path)) {
-                $extension = pathinfo($product->image_path, PATHINFO_EXTENSION) ?: 'png';
-                $newImagePath = 'products/' . Str::uuid() . '.' . $extension;
-                Storage::disk('public')->copy($product->image_path, $newImagePath);
-                $newProduct->image_path = $newImagePath;
+            if ($product->image_path) {
+                $copiedPath = \App\Support\MediaStorage::copy($product->image_path, 'products');
+                if ($copiedPath) {
+                    $newProduct->image_path = $copiedPath;
+                }
             }
 
             $newProduct->save();
