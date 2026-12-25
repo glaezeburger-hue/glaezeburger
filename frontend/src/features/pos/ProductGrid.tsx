@@ -1,34 +1,33 @@
 import { useMemo } from 'react';
 import {
-  Coffee,
-  CupSoda,
-  Flame,
   ImageOff,
-  LayoutGrid,
   Minus,
   Plus,
   Search,
-  Sparkles,
   Utensils,
 } from 'lucide-react';
 import type { Category, Product } from '@/types/api';
 import { cn, formatRupiah } from '@/lib/format';
 
-function getCategoryStyle(name: string) {
-  const lower = name.toLowerCase();
-  if (lower.includes('burger') || lower.includes('smash')) {
-    return { Icon: Flame, bg: 'bg-orange-50', color: 'text-orange-600' };
+function getCategoryImage(name: string, slug?: string): string | null {
+  const s = (slug ?? '').toLowerCase();
+  const n = name.toLowerCase();
+  if (s.includes('burger') || n.includes('burger') || n.includes('smash')) {
+    return '/spa/categories/burger.png';
   }
-  if (lower.includes('combo') || lower.includes('paket')) {
-    return { Icon: Sparkles, bg: 'bg-indigo-50', color: 'text-indigo-600' };
+  if (s.includes('hotdog') || s.includes('hot-dog') || n.includes('hotdog') || n.includes('hot dog')) {
+    return '/spa/categories/hotdog.png';
   }
-  if (lower.includes('drink') || lower.includes('minum') || lower.includes('tea') || lower.includes('soda')) {
-    return { Icon: CupSoda, bg: 'bg-sky-50', color: 'text-sky-600' };
+  if (s.includes('side') || n.includes('side') || n.includes('kentang') || n.includes('fries') || n.includes('snack')) {
+    return '/spa/categories/side-dish.png';
   }
-  if (lower.includes('kopi') || lower.includes('coffee')) {
-    return { Icon: Coffee, bg: 'bg-amber-50', color: 'text-amber-700' };
+  if (s.includes('drink') || n.includes('drink') || n.includes('minum') || n.includes('tea') || n.includes('soda') || n.includes('kopi')) {
+    return '/spa/categories/drink.png';
   }
-  return { Icon: Utensils, bg: 'bg-emerald-50', color: 'text-emerald-600' };
+  if (s.includes('combo') || n.includes('combo') || n.includes('paket')) {
+    return '/spa/categories/combo.png';
+  }
+  return null;
 }
 
 export function ProductGrid({
@@ -88,28 +87,24 @@ export function ProductGrid({
           />
         </div>
 
-        {/* Square Icon Category Cards */}
+        {/* Square 3D Illustration Category Cards */}
         <div className="no-scrollbar flex items-stretch gap-2.5 overflow-x-auto pb-1">
           <button
             type="button"
             onClick={() => onSelectCategory('all')}
             className={cn(
-              'flex min-w-[88px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3 py-2 transition-all duration-150',
+              'flex min-w-[92px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3 py-2 transition-all duration-150',
               selectedCategoryId === 'all'
                 ? 'border-[#0A56C8] bg-[#EFF6FF] shadow-sm ring-1 ring-[#0A56C8]/15'
                 : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
             )}
           >
-            <div
-              className={cn(
-                'flex h-8 w-8 items-center justify-center rounded-xl',
-                selectedCategoryId === 'all'
-                  ? 'bg-[#0A56C8] text-white'
-                  : 'bg-[#F1F5F9] text-[#475569]'
-              )}
-            >
-              <LayoutGrid className="h-4 w-4" strokeWidth={2} />
-            </div>
+            <img
+              src="/spa/categories/all.png"
+              alt="Semua Menu"
+              className="h-11 w-11 object-contain select-none pointer-events-none"
+              draggable={false}
+            />
             <span
               className={cn(
                 'text-[11px] font-semibold leading-tight',
@@ -125,7 +120,7 @@ export function ProductGrid({
 
           {categories.map((cat) => {
             const active = selectedCategoryId === cat.id;
-            const { Icon, bg, color } = getCategoryStyle(cat.name);
+            const imgSrc = getCategoryImage(cat.name, cat.slug);
             const count = countByCategory[cat.id] ?? 0;
 
             return (
@@ -134,20 +129,29 @@ export function ProductGrid({
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
                 className={cn(
-                  'flex min-w-[88px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3 py-2 transition-all duration-150',
+                  'flex min-w-[92px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3 py-2 transition-all duration-150',
                   active
                     ? 'border-[#0A56C8] bg-[#EFF6FF] shadow-sm ring-1 ring-[#0A56C8]/15'
                     : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
                 )}
               >
-                <div
-                  className={cn(
-                    'flex h-8 w-8 items-center justify-center rounded-xl',
-                    active ? 'bg-[#0A56C8] text-white' : cn(bg, color)
-                  )}
-                >
-                  <Icon className="h-4 w-4" strokeWidth={2} />
-                </div>
+                {imgSrc ? (
+                  <img
+                    src={imgSrc}
+                    alt={cat.name}
+                    className="h-11 w-11 object-contain select-none pointer-events-none"
+                    draggable={false}
+                  />
+                ) : (
+                  <div
+                    className={cn(
+                      'flex h-11 w-11 items-center justify-center rounded-xl',
+                      active ? 'bg-[#0A56C8] text-white' : 'bg-[#F1F5F9] text-[#475569]'
+                    )}
+                  >
+                    <Utensils className="h-5 w-5" strokeWidth={2} />
+                  </div>
+                )}
                 <span
                   className={cn(
                     'max-w-[84px] truncate text-[11px] font-semibold leading-tight',
