@@ -62,9 +62,40 @@ export function App() {
   const toast = useUiStore((s) => s.toast);
 
   useEffect(() => {
+    setPrinterStatus(printerService.isConnected(), printerService.getConnectedPrinterName());
+
     const unsubPrinter = printerService.onStatusChange((connected, name) => {
       setPrinterStatus(connected, name);
     });
+
+    const trySilentPrinterReconnect = async (notifyOnSuccess: boolean) => {
+      if (
+        printerService.isConnected() ||
+        printerService.isManuallyDisconnected() ||
+        !printerService.hasSavedPrinter() ||
+        !printerService.supportsAutoConnect()
+      ) {
+        return;
+      }
+      const res = await printerService.autoConnect({ attempts: 2, silent: true });
+      if (res.success && notifyOnSuccess) {
+        toast({
+          type: 'success',
+          title: 'Printer terhubung otomatis',
+          message: res.name || 'VSC MP-58A',
+        });
+      }
+    };
+
+    // Attempt silent auto-reconnect once on app boot / page refresh
+    void trySilentPrinterReconnect(true);
+
+    // Retry silent auto-reconnect when returning to the tab / waking the tablet
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void trySilentPrinterReconnect(false);
+      }
+    };
 
     const handleOnline = async () => {
       setOnline(true);
@@ -100,10 +131,12 @@ export function App() {
       });
     };
 
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
       unsubPrinter();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };

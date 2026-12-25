@@ -18,7 +18,7 @@ export function Modal({
   onClose,
   title,
   subtitle,
-  size = 'md',
+  size = 'sm',
   footer,
   children,
   hideClose = false,
@@ -40,7 +40,7 @@ export function Modal({
 
   const sizes = {
     sm: 'max-w-md',
-    md: 'max-w-lg',
+    md: 'max-w-md',
     lg: 'max-w-2xl',
     xl: 'max-w-4xl',
   };
@@ -56,12 +56,12 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          'flex max-h-[92dvh] w-full flex-col rounded-t-2xl border border-[#E2E8F0] bg-white shadow-xl sm:rounded-2xl',
+          'flex max-h-[92dvh] w-full flex-col rounded-t-[24px] border border-[#E2E8F0] bg-white shadow-2xl sm:rounded-[24px]',
           sizes[size]
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
+        <div className="flex items-start justify-between gap-3 px-6 pb-3 pt-5">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold tracking-tight text-[#0F172A]">
               {title}
@@ -73,19 +73,19 @@ export function Modal({
               type="button"
               onClick={onClose}
               aria-label="Tutup"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
             >
               <X className="h-5 w-5" />
             </button>
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 scrollbar-thin">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-3 scrollbar-thin">
           {children}
         </div>
 
         {footer && (
-          <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5 rounded-b-2xl">
+          <div className="rounded-b-[24px] border-t border-[#F1F5F9] bg-white px-6 pb-5 pt-4">
             {footer}
           </div>
         )}

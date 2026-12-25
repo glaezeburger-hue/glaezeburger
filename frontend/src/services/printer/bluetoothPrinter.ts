@@ -56,12 +56,53 @@ export class ThermalPrinterService {
   private device: BluetoothDeviceLike | null = null;
   private server: BluetoothGattServerLike | null = null;
   private characteristic: BluetoothGattCharacteristicLike | null = null;
+  private listeningDeviceId: string | null = null;
   private isPrinting = false;
+  private manuallyDisconnected = false;
+  private reconnectPromise: Promise<{ success: boolean; name?: string; error?: string }> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryAttempt = 0;
   private listeners = new Set<(connected: boolean, name: string | null) => void>();
+
+  private readonly handleDisconnected = () => {
+    this.server = null;
+    this.characteristic = null;
+    this.emit();
+
+    if (!this.manuallyDisconnected && this.getSavedPrinterId()) {
+      this.scheduleSilentReconnect();
+    }
+  };
 
   onStatusChange(cb: (connected: boolean, name: string | null) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
+  }
+
+  private clearRetryTimer() {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  private scheduleSilentReconnect() {
+    this.clearRetryTimer();
+    const delays = [2000, 5000, 10000];
+    if (this.retryAttempt >= delays.length) return;
+    const delay = delays[this.retryAttempt];
+    this.retryAttempt += 1;
+
+    this.retryTimer = setTimeout(() => {
+      if (this.manuallyDisconnected || this.isConnected()) return;
+      void this.autoConnect({ attempts: 1, silent: true });
+    }, delay);
+  }
+
+  private attachDisconnectListener(device: BluetoothDeviceLike) {
+    if (this.listeningDeviceId === device.id) return;
+    device.addEventListener('gattserverdisconnected', this.handleDisconnected);
+    this.listeningDeviceId = device.id;
   }
 
   private emit() {
@@ -74,8 +115,30 @@ export class ThermalPrinterService {
     return Boolean(this.characteristic && this.device?.gatt.connected);
   }
 
+  getConnectedPrinterName(): string | null {
+    if (!this.isConnected()) return null;
+    return this.device?.name || localStorage.getItem(STORAGE_NAME_KEY) || 'VSC MP-58A';
+  }
+
+  getSavedPrinterId(): string | null {
+    return localStorage.getItem(STORAGE_ID_KEY);
+  }
+
   getSavedPrinterName(): string | null {
     return localStorage.getItem(STORAGE_NAME_KEY);
+  }
+
+  hasSavedPrinter(): boolean {
+    return Boolean(this.getSavedPrinterId() || this.getSavedPrinterName());
+  }
+
+  isManuallyDisconnected(): boolean {
+    return this.manuallyDisconnected;
+  }
+
+  supportsAutoConnect(): boolean {
+    const bluetooth = getBluetooth();
+    return Boolean(bluetooth && typeof bluetooth.getDevices === 'function');
   }
 
   private async bindDeviceCharacteristics(server: BluetoothGattServerLike) {
@@ -108,102 +171,142 @@ export class ThermalPrinterService {
   }
 
   async connect(): Promise<{ success: boolean; name?: string; error?: string }> {
+    this.manuallyDisconnected = false;
+    this.clearRetryTimer();
+    this.retryAttempt = 0;
+
     try {
       const bluetooth = getBluetooth();
       if (!bluetooth) {
         throw new Error('Web Bluetooth tidak didukung browser ini. Gunakan Chrome di HTTPS/localhost.');
       }
 
-      this.device = await bluetooth.requestDevice({
+      const device = await bluetooth.requestDevice({
         acceptAllDevices: true,
         optionalServices: PRINTER_SERVICES,
       });
 
-      this.device.addEventListener('gattserverdisconnected', () => {
+      this.device = device;
+      this.attachDisconnectListener(device);
+
+      this.server = await device.gatt.connect();
+      this.characteristic = await this.bindDeviceCharacteristics(this.server);
+
+      localStorage.setItem(STORAGE_ID_KEY, device.id);
+      localStorage.setItem(STORAGE_NAME_KEY, device.name || 'VSC MP-58A');
+      this.emit();
+
+      return { success: true, name: device.name || 'VSC MP-58A' };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Gagal menghubungkan printer Bluetooth.';
+      // Keep existing active connection if user simply cancelled the picker dialog
+      if (!this.isConnected()) {
+        this.device = null;
         this.server = null;
         this.characteristic = null;
         this.emit();
-      });
-
-      this.server = await this.device.gatt.connect();
-      this.characteristic = await this.bindDeviceCharacteristics(this.server);
-
-      localStorage.setItem(STORAGE_ID_KEY, this.device.id);
-      localStorage.setItem(STORAGE_NAME_KEY, this.device.name || 'VSC MP-58A');
-      this.emit();
-
-      return { success: true, name: this.device.name || 'VSC MP-58A' };
-    } catch (error) {
-      this.device = null;
-      this.server = null;
-      this.characteristic = null;
-      this.emit();
+      }
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Gagal menghubungkan printer Bluetooth.',
+        error: message,
       };
     }
   }
 
-  async autoConnect(): Promise<{ success: boolean; name?: string; error?: string }> {
-    try {
-      const bluetooth = getBluetooth();
-      if (!bluetooth || !bluetooth.getDevices) {
-        return { success: false, error: 'Auto-reconnect tidak didukung browser ini.' };
-      }
-
-      const devices = await bluetooth.getDevices();
-      if (!devices.length) {
-        return { success: false, error: 'Belum ada printer yang pernah dipasangkan.' };
-      }
-
-      const lastId = localStorage.getItem(STORAGE_ID_KEY);
-      const target = devices.find((d) => d.id === lastId) || devices[0];
-
-      this.device = target;
-      this.device.addEventListener('gattserverdisconnected', () => {
-        this.server = null;
-        this.characteristic = null;
-        this.emit();
-      });
-
-      try {
-        await this.device.watchAdvertisements?.();
-      } catch {
-        // optional
-      }
-
-      let connected = false;
-      for (let i = 0; i < 3; i++) {
-        try {
-          this.server = await this.device.gatt.connect();
-          connected = true;
-          break;
-        } catch {
-          await new Promise((r) => setTimeout(r, 800));
-        }
-      }
-
-      if (!connected || !this.server) {
-        throw new Error('Gagal menyambung ulang ke printer. Pastikan printer menyala di dekat tablet.');
-      }
-
-      this.characteristic = await this.bindDeviceCharacteristics(this.server);
-      localStorage.setItem(STORAGE_ID_KEY, this.device.id);
-      localStorage.setItem(STORAGE_NAME_KEY, this.device.name || 'VSC MP-58A');
-      this.emit();
-
-      return { success: true, name: this.device.name || 'VSC MP-58A' };
-    } catch (error) {
-      this.emit();
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Auto-reconnect printer gagal.',
-      };
+  async autoConnect(options?: {
+    attempts?: number;
+    silent?: boolean;
+  }): Promise<{ success: boolean; name?: string; error?: string }> {
+    if (this.isConnected()) {
+      return { success: true, name: this.getConnectedPrinterName() || 'VSC MP-58A' };
     }
+
+    if (this.reconnectPromise) {
+      return this.reconnectPromise;
+    }
+
+    const attempts = Math.max(1, options?.attempts ?? 3);
+    const silent = options?.silent ?? false;
+
+    if (!silent) {
+      this.manuallyDisconnected = false;
+      this.retryAttempt = 0;
+      this.clearRetryTimer();
+    }
+
+    this.reconnectPromise = (async () => {
+      try {
+        const bluetooth = getBluetooth();
+        if (!bluetooth || !bluetooth.getDevices) {
+          return { success: false, error: 'Auto-reconnect tidak didukung browser ini.' };
+        }
+
+        const devices = await bluetooth.getDevices();
+        if (!devices.length) {
+          return { success: false, error: 'Belum ada printer yang pernah dipasangkan.' };
+        }
+
+        const lastId = this.getSavedPrinterId();
+        const target = devices.find((d) => d.id === lastId) || devices[0];
+
+        this.device = target;
+        this.attachDisconnectListener(target);
+
+        try {
+          await target.watchAdvertisements?.();
+        } catch {
+          // optional
+        }
+
+        let connected = false;
+        for (let i = 0; i < attempts; i++) {
+          if (this.isConnected()) {
+            connected = true;
+            break;
+          }
+          try {
+            this.server = await target.gatt.connect();
+            connected = true;
+            break;
+          } catch {
+            if (i < attempts - 1) {
+              await new Promise((r) => setTimeout(r, 700));
+            }
+          }
+        }
+
+        if (!connected || !this.server) {
+          throw new Error('Gagal menyambung ulang ke printer. Pastikan printer menyala di dekat tablet.');
+        }
+
+        this.characteristic = await this.bindDeviceCharacteristics(this.server);
+        this.manuallyDisconnected = false;
+        this.retryAttempt = 0;
+        this.clearRetryTimer();
+
+        localStorage.setItem(STORAGE_ID_KEY, target.id);
+        localStorage.setItem(STORAGE_NAME_KEY, target.name || 'VSC MP-58A');
+        this.emit();
+
+        return { success: true, name: target.name || 'VSC MP-58A' };
+      } catch (error) {
+        this.emit();
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Auto-reconnect printer gagal.',
+        };
+      } finally {
+        this.reconnectPromise = null;
+      }
+    })();
+
+    return this.reconnectPromise;
   }
 
   disconnect() {
+    this.manuallyDisconnected = true;
+    this.clearRetryTimer();
+    this.retryAttempt = 0;
     if (this.device?.gatt.connected) {
       this.device.gatt.disconnect();
     }

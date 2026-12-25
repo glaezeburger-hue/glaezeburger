@@ -25,7 +25,10 @@ export function ReceiptPreviewModal({
     setPrinting(true);
     try {
       if (!printerService.isConnected()) {
-        const auto = await printerService.autoConnect();
+        const auto =
+          printerService.hasSavedPrinter() && printerService.supportsAutoConnect()
+            ? await printerService.autoConnect({ attempts: 1 })
+            : { success: false, error: '' };
         if (!auto.success) {
           const manual = await printerService.connect();
           if (!manual.success) {

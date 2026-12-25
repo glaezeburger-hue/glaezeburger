@@ -264,7 +264,7 @@ export function OrdersPage() {
         onClose={() => setSelectedTx(null)}
         title={selectedTx?.invoice_number ?? ''}
         subtitle={selectedTx ? `${formatDateTime(selectedTx.created_at)} • ${selectedTx.cashier?.name || 'Kasir'}` : ''}
-        size="md"
+        size="sm"
         footer={
           selectedTx && (
             <div className="flex flex-wrap items-center justify-between gap-2">

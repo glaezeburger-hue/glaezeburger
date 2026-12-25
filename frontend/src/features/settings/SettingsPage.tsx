@@ -36,6 +36,7 @@ export function SettingsPage() {
   const [kdsOverdue, setKdsOverdue] = useState('10');
   const [qrisExpiry, setQrisExpiry] = useState('15');
   const [saving, setSaving] = useState(false);
+  const [printerBusy, setPrinterBusy] = useState(false);
 
   const offlineOrders =
     useLiveQuery(() => db.offlineOrders.orderBy('createdAt').reverse().toArray(), []) ?? [];
@@ -173,25 +174,37 @@ export function SettingsPage() {
                     <>
                       <Button
                         variant="outline"
+                        loading={printerBusy}
                         onClick={async () => {
-                          const r = await printerService.autoConnect();
-                          toast({
-                            type: r.success ? 'success' : 'warning',
-                            title: r.success ? 'Tersambung ulang' : 'Auto-reconnect gagal',
-                            message: r.success ? r.name : r.error,
-                          });
+                          setPrinterBusy(true);
+                          try {
+                            const r = await printerService.autoConnect({ attempts: 3 });
+                            toast({
+                              type: r.success ? 'success' : 'warning',
+                              title: r.success ? 'Tersambung ulang' : 'Auto-reconnect gagal',
+                              message: r.success ? r.name : r.error,
+                            });
+                          } finally {
+                            setPrinterBusy(false);
+                          }
                         }}
                       >
                         Sambung Ulang
                       </Button>
                       <Button
+                        disabled={printerBusy}
                         onClick={async () => {
-                          const r = await printerService.connect();
-                          toast({
-                            type: r.success ? 'success' : 'warning',
-                            title: r.success ? 'Printer terhubung' : 'Gagal menghubungkan',
-                            message: r.success ? r.name : r.error,
-                          });
+                          setPrinterBusy(true);
+                          try {
+                            const r = await printerService.connect();
+                            toast({
+                              type: r.success ? 'success' : 'warning',
+                              title: r.success ? 'Printer terhubung' : 'Gagal menghubungkan',
+                              message: r.success ? r.name : r.error,
+                            });
+                          } finally {
+                            setPrinterBusy(false);
+                          }
                         }}
                       >
                         <Printer className="h-4 w-4" />

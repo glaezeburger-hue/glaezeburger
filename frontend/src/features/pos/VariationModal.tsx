@@ -123,33 +123,41 @@ export function VariationModal({
       onClose={onClose}
       title={product.name}
       subtitle={`Harga dasar ${formatRupiah(product.selling_price)}`}
-      size="lg"
+      size="sm"
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white p-1">
+        <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-1">
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F1F5F9]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0F172A] transition-colors hover:bg-white"
               aria-label="Kurangi jumlah"
             >
               <Minus className="h-4 w-4" />
             </button>
-            <span className="min-w-[28px] text-center text-sm font-bold tabular-nums">
+            <span className="min-w-[24px] text-center text-sm font-bold tabular-nums">
               {quantity}
             </span>
             <button
               type="button"
               onClick={() => setQuantity((q) => q + 1)}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#0A56C8] hover:bg-[#EFF6FF]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#0A56C8] transition-colors hover:bg-[#EFF6FF]"
               aria-label="Tambah jumlah"
             >
               <Plus className="h-4 w-4" />
             </button>
           </div>
 
-          <Button size="lg" className="flex-1 min-w-[200px] tabular-nums" onClick={handleSubmit}>
-            Tambah • {formatRupiah(computed.total)}
+          <Button
+            size="lg"
+            variant="primary"
+            className="flex-1 justify-between px-4 tabular-nums"
+            onClick={handleSubmit}
+          >
+            <span className="text-sm font-semibold">Tambah</span>
+            <span className="rounded-lg bg-white/15 px-2.5 py-1 text-sm font-bold text-white tabular-nums">
+              {formatRupiah(computed.total)}
+            </span>
           </Button>
         </div>
       }
@@ -185,7 +193,7 @@ export function VariationModal({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 {activeOptions.map((opt) => {
                   const selected = selectedIds.includes(opt.id);
                   const isNegative = opt.price_modifier < 0;
@@ -195,7 +203,7 @@ export function VariationModal({
                       type="button"
                       onClick={() => toggleOption(group.id, opt.id, group.type, group.is_required)}
                       className={cn(
-                        'flex min-h-[48px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors duration-150',
+                        'flex min-h-[50px] flex-col items-start justify-center rounded-2xl border-2 px-3.5 py-2 text-left transition-colors duration-150',
                         selected
                           ? isNegative
                             ? 'border-red-400 bg-red-50 text-red-700'

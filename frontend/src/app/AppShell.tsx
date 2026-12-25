@@ -65,6 +65,7 @@ export function AppShell() {
   const toast = useUiStore((s) => s.toast);
 
   const [nowDateTimeStr, setNowDateTimeStr] = useState('');
+  const [printerBusy, setPrinterBusy] = useState(false);
 
   const pendingQueueCount =
     useLiveQuery(
@@ -135,16 +136,40 @@ export function AppShell() {
   };
 
   const handleQuickPrinter = async () => {
+    if (printerBusy) return;
     if (printerConnected) {
       printerService.disconnect();
       toast({ type: 'info', title: 'Printer terputus' });
       return;
     }
-    const res = await printerService.connect();
-    if (res.success) {
-      toast({ type: 'success', title: 'Printer terhubung', message: res.name });
-    } else {
-      toast({ type: 'warning', title: 'Printer belum terhubung', message: res.error });
+
+    setPrinterBusy(true);
+    try {
+      // First-time pairing (or browser without getDevices): open Bluetooth picker directly
+      // so Chrome preserves the user-gesture requirement.
+      if (!printerService.hasSavedPrinter() || !printerService.supportsAutoConnect()) {
+        const res = await printerService.connect();
+        if (res.success) {
+          toast({ type: 'success', title: 'Printer terhubung', message: res.name });
+        } else {
+          toast({ type: 'warning', title: 'Printer belum terhubung', message: res.error });
+        }
+        return;
+      }
+
+      // Already paired previously: try silent auto-reconnect first
+      const auto = await printerService.autoConnect({ attempts: 2 });
+      if (auto.success) {
+        toast({ type: 'success', title: 'Printer tersambung ulang', message: auto.name });
+      } else {
+        toast({
+          type: 'warning',
+          title: 'Printer belum menyambung',
+          message: 'Pastikan printer menyala, atau buka Pengaturan → Pilih Printer.',
+        });
+      }
+    } finally {
+      setPrinterBusy(false);
     }
   };
 
@@ -263,20 +288,31 @@ export function AppShell() {
           {/* Printer Quick Toggle */}
           <button
             type="button"
+            disabled={printerBusy}
             onClick={handleQuickPrinter}
-            title={printerConnected ? 'Printer VSC MP-58A Terhubung' : 'Hubungkan Printer Bluetooth'}
+            title={
+              printerBusy
+                ? 'Menyambungkan printer...'
+                : printerConnected
+                ? 'Printer VSC MP-58A Terhubung'
+                : 'Sambungkan Printer Bluetooth'
+            }
             className={cn(
-              'flex min-h-[40px] w-full items-center rounded-xl border px-2.5 text-xs font-semibold transition-colors',
+              'flex min-h-[40px] w-full items-center rounded-xl border px-2.5 text-xs font-semibold transition-colors disabled:opacity-60',
               sidebarCollapsed ? 'justify-center' : 'gap-2',
               printerConnected
                 ? 'border-blue-200 bg-[#EFF6FF] text-[#0A56C8]'
                 : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A]'
             )}
           >
-            <Printer className="h-4 w-4 shrink-0" />
+            <Printer className={cn('h-4 w-4 shrink-0', printerBusy && 'animate-pulse')} />
             {!sidebarCollapsed && (
               <span className="truncate">
-                {printerConnected ? 'Printer Aktif' : 'Printer Off'}
+                {printerBusy
+                  ? 'Menyambungkan...'
+                  : printerConnected
+                  ? 'Printer Aktif'
+                  : 'Printer Off'}
               </span>
             )}
           </button>
@@ -465,11 +501,16 @@ export function AppShell() {
             <div className="border-t border-[#E2E8F0] p-3 space-y-2">
               <button
                 type="button"
+                disabled={printerBusy}
                 onClick={handleQuickPrinter}
-                className="flex min-h-[44px] w-full items-center gap-2 rounded-xl border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155]"
+                className="flex min-h-[44px] w-full items-center gap-2 rounded-xl border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155] disabled:opacity-60"
               >
-                <Printer className="h-4 w-4" />
-                {printerConnected ? 'Putuskan Printer' : 'Hubungkan Printer VSC MP-58A'}
+                <Printer className={cn('h-4 w-4', printerBusy && 'animate-pulse')} />
+                {printerBusy
+                  ? 'Menyambungkan printer...'
+                  : printerConnected
+                  ? 'Putuskan Printer'
+                  : 'Sambungkan Printer VSC MP-58A'}
               </button>
               <button
                 type="button"
