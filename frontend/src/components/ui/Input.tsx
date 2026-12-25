@@ -12,13 +12,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   ref
 ) {
   return (
-    <div className="w-full">
+    <div className="w-full min-w-0">
       {label && (
         <label htmlFor={id} className="mb-1.5 block text-xs font-semibold text-[#334155]">
           {label}
         </label>
       )}
-      <div className="relative">
+      <div className="relative min-w-0">
         {leftIcon && (
           <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[#64748B]">
             {leftIcon}
@@ -28,7 +28,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           ref={ref}
           id={id}
           className={cn(
-            'min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-colors duration-150 focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15',
+            'min-h-[44px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-colors duration-150 focus:border-[#0A56C8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15',
             leftIcon && 'pl-10',
             error && 'border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15',
             className

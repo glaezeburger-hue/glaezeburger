@@ -1,23 +1,77 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Package, Search } from 'lucide-react';
-import { catalogApi, financeApi } from '@/api/endpoints';
-import { cn, formatDateTime, formatNumber, formatRupiah } from '@/lib/format';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Package, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { catalogApi } from '@/api/endpoints';
+import type { RawMaterial } from '@/types/api';
+import { cn, formatDateTime, formatNumber, formatRupiah, normalizeStockStatus } from '@/lib/format';
 import { isOwnerRole, useAuthStore } from '@/stores/authStore';
+import { useUiStore } from '@/stores/uiStore';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { EmptyState, PageLoader, Pagination } from '@/components/ui/Misc';
 
-type Tab = 'materials' | 'movements' | 'expenses' | 'wastages';
+type Tab = 'materials' | 'movements';
 
-export function InventoryPage() {
+export function InventoryPage({
+  embeddedTab,
+  createSignal = 0,
+  movementTypeFilter,
+}: {
+  embeddedTab?: Tab;
+  createSignal?: number;
+  movementTypeFilter?: string;
+} = {}) {
+  const isEmbedded = Boolean(embeddedTab);
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
   const canOwner = isOwnerRole(user);
+  const numericBranchId = typeof activeBranchId === 'number' ? activeBranchId : null;
+  const toast = useUiStore((s) => s.toast);
 
-  const [tab, setTab] = useState<Tab>('materials');
+  const [tab, setTab] = useState<Tab>(embeddedTab ?? 'materials');
   const [search, setSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [localMovementType, setLocalMovementType] = useState('');
   const [page, setPage] = useState(1);
+  const lastCreateSignalRef = useRef(createSignal);
+  const effectiveMovementType = movementTypeFilter !== undefined ? movementTypeFilter : localMovementType;
+
+  useEffect(() => {
+    if (movementTypeFilter !== undefined) {
+      setPage(1);
+    }
+  }, [movementTypeFilter]);
+
+  useEffect(() => {
+    if (embeddedTab && embeddedTab !== tab) {
+      setTab(embeddedTab);
+      setPage(1);
+    }
+  }, [embeddedTab, tab]);
+
+  useEffect(() => {
+    if (createSignal > 0 && createSignal !== lastCreateSignalRef.current) {
+      lastCreateSignalRef.current = createSignal;
+      openCreateMat();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createSignal]);
+
+  // Raw Material CRUD state
+  const [matModalOpen, setMatModalOpen] = useState(false);
+  const [editingMat, setEditingMat] = useState<RawMaterial | null>(null);
+  const [matName, setMatName] = useState('');
+  const [matSku, setMatSku] = useState('');
+  const [matUnit, setMatUnit] = useState('pcs');
+  const [matStock, setMatStock] = useState('0');
+  const [matThreshold, setMatThreshold] = useState('10');
+  const [matCost, setMatCost] = useState('0');
+  const [matSaving, setMatSaving] = useState(false);
+  const [deleteMat, setDeleteMat] = useState<RawMaterial | null>(null);
 
   const materialsQuery = useQuery({
     queryKey: ['raw-materials', activeBranchId, page, search, lowStockOnly],
@@ -32,65 +86,163 @@ export function InventoryPage() {
   });
 
   const movementsQuery = useQuery({
-    queryKey: ['stock-movements', activeBranchId, page],
+    queryKey: ['stock-movements', activeBranchId, page, effectiveMovementType],
     enabled: tab === 'movements' && canOwner,
-    queryFn: () => catalogApi.stockMovements({ page, per_page: 20 }),
+    queryFn: () =>
+      catalogApi.stockMovements({
+        page,
+        per_page: 20,
+        type: effectiveMovementType || undefined,
+      }),
   });
 
-  const expensesQuery = useQuery({
-    queryKey: ['expenses', activeBranchId, page],
-    enabled: tab === 'expenses' && canOwner,
-    queryFn: () => financeApi.expenses({ page, per_page: 20 }),
-  });
+  const requireBranch = () => {
+    if (numericBranchId === null) {
+      toast({
+        type: 'warning',
+        title: 'Pilih cabang spesifik',
+        message: 'Pilih cabang terlebih dahulu di bilah atas sebelum mengubah data.',
+      });
+      return false;
+    }
+    return true;
+  };
 
-  const wastagesQuery = useQuery({
-    queryKey: ['wastages', activeBranchId, page],
-    enabled: tab === 'wastages' && canOwner,
-    queryFn: () => financeApi.wastages({ page, per_page: 20 }),
-  });
+  const openCreateMat = () => {
+    if (!requireBranch()) return;
+    setEditingMat(null);
+    setMatName('');
+    setMatSku('');
+    setMatUnit('pcs');
+    setMatStock('0');
+    setMatThreshold('10');
+    setMatCost('0');
+    setMatModalOpen(true);
+  };
 
-  return (
-    <div className="h-full overflow-y-auto overscroll-contain p-4 sm:p-6 scrollbar-thin">
-      <div className="mx-auto max-w-6xl space-y-4">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-[#0F172A]">
-            Bahan Baku &amp; Pengeluaran
-          </h1>
-          <p className="text-xs text-[#64748B]">
-            Pantau stok cabang, buku mutasi stok permanen, pengeluaran, dan wastage.
-          </p>
-        </div>
+  const openEditMat = (m: RawMaterial) => {
+    if (!requireBranch()) return;
+    setEditingMat(m);
+    setMatName(m.name);
+    setMatSku(m.sku || '');
+    setMatUnit(m.unit);
+    setMatStock(String(m.stock));
+    setMatThreshold(String(m.low_stock_threshold));
+    setMatCost(String(m.cost_per_unit));
+    setMatModalOpen(true);
+  };
 
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white p-1">
-          {[
-            { id: 'materials', label: 'Bahan Baku', show: true },
-            { id: 'movements', label: 'Mutasi Stok', show: canOwner },
-            { id: 'expenses', label: 'Pengeluaran', show: canOwner },
-            { id: 'wastages', label: 'Wastage', show: canOwner },
-          ]
-            .filter((t) => t.show)
-            .map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  setTab(t.id as Tab);
-                  setPage(1);
-                }}
-                className={cn(
-                  'min-h-[38px] shrink-0 rounded-lg px-3.5 text-xs font-semibold transition-colors',
-                  tab === t.id ? 'bg-[#0A56C8] text-white' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-        </div>
+  const handleSaveMat = async () => {
+    if (!matName.trim() || !matSku.trim() || !matUnit.trim()) {
+      toast({ type: 'error', title: 'Lengkapi data', message: 'Nama, SKU, dan satuan wajib diisi.' });
+      return;
+    }
+    setMatSaving(true);
+    try {
+      const payload = {
+        name: matName.trim(),
+        sku: matSku.trim(),
+        unit: matUnit.trim(),
+        stock: Number(matStock || 0),
+        low_stock_threshold: Number(matThreshold || 0),
+        cost_per_unit: Number(matCost || 0),
+      };
+      if (editingMat) {
+        await catalogApi.updateRawMaterial(editingMat.id, payload);
+        toast({
+          type: 'success',
+          title: 'Bahan baku diperbarui',
+          message: 'HPP produk & add-on terkait disinkronkan bila harga berubah.',
+        });
+      } else {
+        await catalogApi.storeRawMaterial(payload);
+        toast({ type: 'success', title: 'Bahan baku ditambahkan' });
+      }
+      setMatModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['raw-materials'] });
+      queryClient.invalidateQueries({ queryKey: ['raw-materials-all'] });
+      queryClient.invalidateQueries({ queryKey: ['pos-bootstrap'] });
+    } catch (err) {
+      toast({
+        type: 'error',
+        title: 'Gagal menyimpan bahan baku',
+        message: err instanceof Error ? err.message : 'Periksa kembali input.',
+      });
+    } finally {
+      setMatSaving(false);
+    }
+  };
+
+  const handleDeleteMat = async () => {
+    if (!deleteMat) return;
+    setMatSaving(true);
+    try {
+      await catalogApi.deleteRawMaterial(deleteMat.id);
+      toast({ type: 'success', title: 'Bahan baku dihapus' });
+      setDeleteMat(null);
+      queryClient.invalidateQueries({ queryKey: ['raw-materials'] });
+      queryClient.invalidateQueries({ queryKey: ['raw-materials-all'] });
+    } catch (err) {
+      toast({
+        type: 'error',
+        title: 'Tidak dapat menghapus bahan baku',
+        message: err instanceof Error ? err.message : 'Bahan baku masih digunakan.',
+      });
+    } finally {
+      setMatSaving(false);
+    }
+  };
+
+  const content = (
+    <div className="space-y-4">
+      {!isEmbedded && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight text-[#0F172A]">Bahan Baku</h1>
+              <p className="text-xs text-[#64748B]">
+                Pantau stok fisik bahan baku cabang dan riwayat buku mutasi stok permanen.
+              </p>
+            </div>
+
+            {canOwner && tab === 'materials' && (
+              <Button onClick={openCreateMat}>
+                <Plus className="h-4 w-4" />
+                Tambah Bahan Baku
+              </Button>
+            )}
+          </div>
+
+          <div className="flex gap-1.5 rounded-xl border border-[#E2E8F0] bg-white p-1 w-fit">
+            {[
+              { id: 'materials', label: 'Stok Bahan Baku', show: true },
+              { id: 'movements', label: 'Mutasi Stok', show: canOwner },
+            ]
+              .filter((t) => t.show)
+              .map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(t.id as Tab);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    'min-h-[38px] shrink-0 rounded-lg px-4 text-xs font-semibold transition-colors',
+                    tab === t.id ? 'bg-[#0A56C8] text-white' : 'text-[#64748B] hover:bg-[#F1F5F9]'
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+          </div>
+        </>
+      )}
 
         {tab === 'materials' && (
           <>
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative flex-1 min-w-[220px]">
+              <div className="relative min-w-[220px] flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
                 <input
                   type="search"
@@ -124,7 +276,7 @@ export function InventoryPage() {
             ) : (
               <>
                 <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
-                  <table className="w-full min-w-[640px] text-left text-xs">
+                  <table className="w-full min-w-[720px] text-left text-xs">
                     <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
                       <tr>
                         <th className="px-4 py-3 font-semibold">Bahan Baku</th>
@@ -133,39 +285,75 @@ export function InventoryPage() {
                         <th className="px-4 py-3 font-semibold text-right">Batas Min</th>
                         <th className="px-4 py-3 font-semibold text-right">HPP / Unit</th>
                         <th className="px-4 py-3 font-semibold">Status</th>
+                        {canOwner && <th className="px-4 py-3 font-semibold text-right">Aksi</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
-                      {materialsQuery.data.data.map((m) => (
-                        <tr key={m.id} className="hover:bg-[#F8FAFC]">
-                          <td className="px-4 py-3 font-semibold text-[#0F172A]">{m.name}</td>
-                          <td className="px-4 py-3 text-[#64748B]">{m.sku || '-'}</td>
-                          <td className="px-4 py-3 text-right font-bold">
-                            {formatNumber(m.stock)} {m.unit}
-                          </td>
-                          <td className="px-4 py-3 text-right text-[#64748B]">
-                            {formatNumber(m.low_stock_threshold)} {m.unit}
-                          </td>
-                          <td className="px-4 py-3 text-right">{formatRupiah(m.cost_per_unit)}</td>
-                          <td className="px-4 py-3">
-                            <Badge
-                              variant={
-                                m.stock_status === 'out_of_stock'
-                                  ? 'danger'
-                                  : m.stock_status === 'low_stock'
-                                  ? 'warning'
-                                  : 'success'
-                              }
+                      {materialsQuery.data.data.map((m) => {
+                        const statusKey = normalizeStockStatus(
+                          m.stock_status,
+                          m.stock,
+                          m.low_stock_threshold
+                        );
+                        return (
+                          <tr key={m.id} className="hover:bg-[#F8FAFC]">
+                            <td className="px-4 py-3 font-semibold text-[#0F172A]">{m.name}</td>
+                            <td className="px-4 py-3 text-[#64748B]">{m.sku || '-'}</td>
+                            <td
+                              className={cn(
+                                'px-4 py-3 text-right font-bold',
+                                statusKey === 'out_of_stock'
+                                  ? 'text-[#EF4444]'
+                                  : statusKey === 'low_stock'
+                                  ? 'text-amber-700'
+                                  : 'text-[#0F172A]'
+                              )}
                             >
-                              {m.stock_status === 'out_of_stock'
-                                ? 'Habis'
-                                : m.stock_status === 'low_stock'
-                                ? 'Menipis'
-                                : 'Aman'}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
+                              {formatNumber(m.stock)} {m.unit}
+                            </td>
+                            <td className="px-4 py-3 text-right text-[#64748B]">
+                              {formatNumber(m.low_stock_threshold)} {m.unit}
+                            </td>
+                            <td className="px-4 py-3 text-right">{formatRupiah(m.cost_per_unit)}</td>
+                            <td className="px-4 py-3">
+                              <Badge
+                                variant={
+                                  statusKey === 'out_of_stock'
+                                    ? 'danger'
+                                    : statusKey === 'low_stock'
+                                    ? 'warning'
+                                    : 'success'
+                                }
+                              >
+                                {statusKey === 'out_of_stock'
+                                  ? 'Habis'
+                                  : statusKey === 'low_stock'
+                                  ? 'Menipis'
+                                  : 'Aman'}
+                              </Badge>
+                            </td>
+                            {canOwner && (
+                              <td className="px-4 py-3">
+                                <div className="flex justify-end gap-1.5">
+                                  <Button variant="outline" size="sm" onClick={() => openEditMat(m)}>
+                                    <Pencil className="h-3.5 w-3.5" />
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-[#EF4444] hover:bg-red-50"
+                                    onClick={() => setDeleteMat(m)}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Hapus
+                                  </Button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -176,136 +364,122 @@ export function InventoryPage() {
         )}
 
         {tab === 'movements' && (
-          movementsQuery.isLoading ? (
-            <PageLoader />
-          ) : !(movementsQuery.data?.data.length) ? (
-            <EmptyState icon={<Package className="h-6 w-6" />} title="Belum ada mutasi stok" />
-          ) : (
-            <>
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
-                <table className="w-full min-w-[740px] text-left text-xs">
-                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Waktu</th>
-                      <th className="px-4 py-3 font-semibold">Item</th>
-                      <th className="px-4 py-3 font-semibold">Tipe</th>
-                      <th className="px-4 py-3 font-semibold text-right">Perubahan</th>
-                      <th className="px-4 py-3 font-semibold text-right">Sebelum → Sesudah</th>
-                      <th className="px-4 py-3 font-semibold">Oleh</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
-                    {movementsQuery.data.data.map((sm) => (
-                      <tr key={sm.id} className="hover:bg-[#F8FAFC]">
-                        <td className="px-4 py-3 text-[#64748B]">{formatDateTime(sm.created_at)}</td>
-                        <td className="px-4 py-3 font-semibold text-[#0F172A]">
-                          {sm.raw_material_name || sm.product_name || '-'}
-                        </td>
-                        <td className="px-4 py-3">
-                          <Badge variant={sm.quantity_change >= 0 ? 'success' : 'warning'}>{sm.type}</Badge>
-                        </td>
-                        <td
-                          className={`px-4 py-3 text-right font-bold ${
-                            sm.quantity_change >= 0 ? 'text-emerald-700' : 'text-[#EF4444]'
-                          }`}
-                        >
-                          {sm.quantity_change > 0 ? '+' : ''}
-                          {formatNumber(sm.quantity_change)}
-                        </td>
-                        <td className="px-4 py-3 text-right text-[#475569]">
-                          {formatNumber(sm.balance_before)} → {formatNumber(sm.balance_after)}
-                        </td>
-                        <td className="px-4 py-3 text-[#64748B]">{sm.user_name || '-'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <>
+            {!isEmbedded && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={localMovementType}
+                  onChange={(e) => {
+                    setLocalMovementType(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-[42px] rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] focus:border-[#0A56C8] focus:outline-none"
+                >
+                  <option value="">Semua Tipe Mutasi</option>
+                  <option value="sale">Penjualan (Sale)</option>
+                  <option value="void_restore">Pengembalian Void</option>
+                  <option value="restock">Restock</option>
+                  <option value="wastage">Wastage</option>
+                  <option value="adjustment">Penyesuaian</option>
+                </select>
               </div>
-              <Pagination meta={movementsQuery.data.meta} onPageChange={setPage} />
-            </>
-          )
+            )}
+            {movementsQuery.isLoading ? (
+              <PageLoader />
+            ) : !(movementsQuery.data?.data.length) ? (
+              <EmptyState icon={<Package className="h-6 w-6" />} title="Belum ada mutasi stok" />
+            ) : (
+              <>
+                <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+                  <table className="w-full min-w-[740px] text-left text-xs">
+                    <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold">Waktu</th>
+                        <th className="px-4 py-3 font-semibold">Item</th>
+                        <th className="px-4 py-3 font-semibold">Tipe</th>
+                        <th className="px-4 py-3 font-semibold text-right">Perubahan</th>
+                        <th className="px-4 py-3 font-semibold text-right">Sebelum → Sesudah</th>
+                        <th className="px-4 py-3 font-semibold">Oleh</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
+                      {movementsQuery.data.data.map((sm) => (
+                        <tr key={sm.id} className="hover:bg-[#F8FAFC]">
+                          <td className="px-4 py-3 text-[#64748B]">{formatDateTime(sm.created_at)}</td>
+                          <td className="px-4 py-3 font-semibold text-[#0F172A]">
+                            {sm.raw_material_name || sm.product_name || '-'}
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge variant={sm.quantity_change >= 0 ? 'success' : 'warning'}>{sm.type}</Badge>
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right font-bold ${
+                              sm.quantity_change >= 0 ? 'text-emerald-700' : 'text-[#EF4444]'
+                            }`}
+                          >
+                            {sm.quantity_change > 0 ? '+' : ''}
+                            {formatNumber(sm.quantity_change)}
+                          </td>
+                          <td className="px-4 py-3 text-right text-[#475569]">
+                            {formatNumber(sm.balance_before)} → {formatNumber(sm.balance_after)}
+                          </td>
+                          <td className="px-4 py-3 text-[#64748B]">{sm.user_name || '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination meta={movementsQuery.data.meta} onPageChange={setPage} />
+              </>
+            )}
+          </>
         )}
 
-        {tab === 'expenses' && (
-          expensesQuery.isLoading ? (
-            <PageLoader />
-          ) : !(expensesQuery.data?.data.length) ? (
-            <EmptyState icon={<Package className="h-6 w-6" />} title="Belum ada pengeluaran" />
-          ) : (
-            <>
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
-                <table className="w-full min-w-[680px] text-left text-xs">
-                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Tanggal</th>
-                      <th className="px-4 py-3 font-semibold">Kategori</th>
-                      <th className="px-4 py-3 font-semibold">Deskripsi</th>
-                      <th className="px-4 py-3 font-semibold">Metode</th>
-                      <th className="px-4 py-3 font-semibold text-right">Nominal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
-                    {expensesQuery.data.data.map((e) => (
-                      <tr key={e.id} className="hover:bg-[#F8FAFC]">
-                        <td className="px-4 py-3 text-[#64748B]">{e.expense_date}</td>
-                        <td className="px-4 py-3">
-                          <Badge variant={e.category?.is_restock ? 'primary' : 'default'}>
-                            {e.category?.name || 'Lain-lain'}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-3 font-medium text-[#0F172A]">{e.description}</td>
-                        <td className="px-4 py-3 text-[#475569]">{e.payment_method}</td>
-                        <td className="px-4 py-3 text-right font-bold text-[#0F172A]">
-                          {formatRupiah(e.amount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <Pagination meta={expensesQuery.data.meta} onPageChange={setPage} />
-            </>
-          )
-        )}
+      {/* Modal Raw Material */}
+      <Modal
+        open={matModalOpen}
+        onClose={() => setMatModalOpen(false)}
+        title={editingMat ? 'Edit Bahan Baku' : 'Tambah Bahan Baku'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setMatModalOpen(false)}>Batal</Button>
+            <Button loading={matSaving} onClick={handleSaveMat}>Simpan</Button>
+          </div>
+        }
+      >
+        <div className="space-y-3.5">
+          <Input label="Nama Bahan Baku" value={matName} onChange={(e) => setMatName(e.target.value)} placeholder="Contoh: Roti Bun Brioche" />
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="SKU" value={matSku} onChange={(e) => setMatSku(e.target.value)} placeholder="RM-BUN-01" />
+            <Input label="Satuan" value={matUnit} onChange={(e) => setMatUnit(e.target.value)} placeholder="pcs / gram / ml" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input type="number" min={0} step="0.01" label="Stok Saat Ini" value={matStock} onChange={(e) => setMatStock(e.target.value)} />
+            <Input type="number" min={0} step="0.01" label="Batas Stok Menipis" value={matThreshold} onChange={(e) => setMatThreshold(e.target.value)} />
+          </div>
+          <Input type="number" min={0} step="1" label="HPP per Satuan (Rp)" value={matCost} onChange={(e) => setMatCost(e.target.value)} />
+        </div>
+      </Modal>
 
-        {tab === 'wastages' && (
-          wastagesQuery.isLoading ? (
-            <PageLoader />
-          ) : !(wastagesQuery.data?.data.length) ? (
-            <EmptyState icon={<Package className="h-6 w-6" />} title="Belum ada catatan wastage" />
-          ) : (
-            <>
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
-                <table className="w-full min-w-[640px] text-left text-xs">
-                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Tanggal</th>
-                      <th className="px-4 py-3 font-semibold">Bahan Baku</th>
-                      <th className="px-4 py-3 font-semibold">Alasan</th>
-                      <th className="px-4 py-3 font-semibold text-right">Qty</th>
-                      <th className="px-4 py-3 font-semibold text-right">Total Rugi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
-                    {wastagesQuery.data.data.map((w) => (
-                      <tr key={w.id} className="hover:bg-[#F8FAFC]">
-                        <td className="px-4 py-3 text-[#64748B]">{w.wastage_date}</td>
-                        <td className="px-4 py-3 font-semibold text-[#0F172A]">{w.raw_material_name}</td>
-                        <td className="px-4 py-3 text-[#475569] capitalize">{w.reason}</td>
-                        <td className="px-4 py-3 text-right">{formatNumber(w.quantity)}</td>
-                        <td className="px-4 py-3 text-right font-bold text-[#EF4444]">
-                          {formatRupiah(w.total_loss)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <Pagination meta={wastagesQuery.data.meta} onPageChange={setPage} />
-            </>
-          )
-        )}
-      </div>
+      <ConfirmModal
+        open={Boolean(deleteMat)}
+        onClose={() => setDeleteMat(null)}
+        onConfirm={handleDeleteMat}
+        title={`Hapus Bahan Baku "${deleteMat?.name ?? ''}"?`}
+        description="Bahan baku yang masih dipakai di resep produk, add-on, atau variasi tidak akan diizinkan untuk dihapus."
+        confirmLabel="Ya, Hapus"
+        loading={matSaving}
+      />
+    </div>
+  );
+
+  if (isEmbedded) {
+    return content;
+  }
+
+  return (
+    <div className="h-full overflow-y-auto overscroll-contain p-4 sm:p-6 scrollbar-thin">
+      <div className="mx-auto max-w-6xl">{content}</div>
     </div>
   );
 }

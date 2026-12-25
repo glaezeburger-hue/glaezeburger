@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChefHat, Clock, RefreshCw, Volume2, VolumeX, AlertTriangle } from 'lucide-react';
-import { kdsApi } from '@/api/endpoints';
+import { authApi, kdsApi } from '@/api/endpoints';
 import type { KdsOrder } from '@/types/api';
+import { playKdsChime } from '@/lib/devicePrefs';
 import { cn, formatTime, translateChannel } from '@/lib/format';
 import { useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -10,25 +11,16 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState, PageLoader } from '@/components/ui/Misc';
 
-function playNewOrderChime() {
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.18);
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.36);
-  } catch {
-    // autoplay blocked
+function formatElapsedTimer(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hrs > 0) {
+    return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
   }
+  return `${pad(mins)}:${pad(secs)}`;
 }
 
 export function KdsPage() {
@@ -38,22 +30,40 @@ export function KdsPage() {
   const toast = useUiStore((s) => s.toast);
 
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [completingId, setCompletingId] = useState<number | null>(null);
+  const soundInitRef = useRef(false);
+  const [hiddenOrderIds, setHiddenOrderIds] = useState<Set<number>>(() => new Set());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const prevOrderIdsRef = useRef<Set<number>>(new Set());
 
   const numericBranchId = typeof activeBranchId === 'number' ? activeBranchId : null;
-  const OVERDUE_MINUTES = 10;
+
+  const settingsQuery = useQuery({
+    queryKey: ['settings', numericBranchId],
+    enabled: numericBranchId !== null && isOnline,
+    staleTime: 30_000,
+    queryFn: async () => (await authApi.getSettings()).data,
+  });
+
+  const WARNING_MINUTES = Number(settingsQuery.data?.kds_warning_minutes ?? 5);
+  const OVERDUE_MINUTES = Number(settingsQuery.data?.kds_overdue_minutes ?? 10);
+  const REFRESH_SECONDS = Math.max(3, Number(settingsQuery.data?.kds_refresh_seconds ?? 5));
 
   useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 5000);
+    if (soundInitRef.current || settingsQuery.data?.kds_sound_enabled === undefined) return;
+    setSoundEnabled(Boolean(settingsQuery.data.kds_sound_enabled));
+    soundInitRef.current = true;
+  }, [settingsQuery.data?.kds_sound_enabled]);
+
+  // Local live stopwatch tick every 1 second (zero extra network requests)
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   const ordersQuery = useQuery({
     queryKey: ['kds-orders', numericBranchId],
     enabled: numericBranchId !== null && isOnline,
-    refetchInterval: isOnline ? 5000 : false,
+    refetchInterval: isOnline ? REFRESH_SECONDS * 1000 : false,
     queryFn: async () => {
       const res = await kdsApi.orders();
       return res.data;
@@ -61,6 +71,7 @@ export function KdsPage() {
   });
 
   const orders: KdsOrder[] = ordersQuery.data ?? [];
+  const visibleOrders: KdsOrder[] = orders.filter((o) => !hiddenOrderIds.has(o.id));
 
   useEffect(() => {
     if (!ordersQuery.data) return;
@@ -68,14 +79,27 @@ export function KdsPage() {
     if (prevOrderIdsRef.current.size > 0) {
       const hasNew = orders.some((o) => !prevOrderIdsRef.current.has(o.id));
       if (hasNew && soundEnabled) {
-        playNewOrderChime();
+        playKdsChime();
       }
     }
     prevOrderIdsRef.current = nextIds;
   }, [orders, ordersQuery.data, soundEnabled]);
 
   const handleComplete = async (order: KdsOrder) => {
-    setCompletingId(order.id);
+    const kdsKey = ['kds-orders', numericBranchId] as const;
+
+    // 1. Optimistic UI: hide card instantly (0ms) before network request finishes
+    setHiddenOrderIds((prev) => {
+      const next = new Set(prev);
+      next.add(order.id);
+      return next;
+    });
+    await queryClient.cancelQueries({ queryKey: kdsKey });
+    queryClient.setQueryData<KdsOrder[]>(kdsKey, (current) =>
+      current ? current.filter((o) => o.id !== order.id) : current
+    );
+
+    // 2. Complete order in the background
     try {
       await kdsApi.complete(order.id);
       toast({
@@ -83,16 +107,23 @@ export function KdsPage() {
         title: `Pesanan ${order.invoice_number} selesai`,
         message: 'Telah dikeluarkan dari layar dapur.',
       });
-      queryClient.invalidateQueries({ queryKey: ['kds-orders', numericBranchId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      await queryClient.invalidateQueries({ queryKey: kdsKey });
+      void queryClient.invalidateQueries({ queryKey: ['transactions'] });
     } catch (err) {
+      // Rollback: restore card visibly if request fails so no order is ever silently lost
+      await queryClient.invalidateQueries({ queryKey: kdsKey });
       toast({
         type: 'error',
         title: 'Gagal menyelesaikan pesanan',
-        message: err instanceof Error ? err.message : 'Coba lagi.',
+        message: err instanceof Error ? err.message : 'Kartu pesanan dikembalikan. Coba lagi.',
       });
     } finally {
-      setCompletingId(null);
+      setHiddenOrderIds((prev) => {
+        if (!prev.has(order.id)) return prev;
+        const next = new Set(prev);
+        next.delete(order.id);
+        return next;
+      });
     }
   };
 
@@ -119,7 +150,7 @@ export function KdsPage() {
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-[#0F172A]">Layar Dapur</h1>
             <p className="text-xs text-[#64748B] tabular-nums">
-              {orders.length} pesanan aktif • Refresh otomatis tiap 5 detik
+              {visibleOrders.length} pesanan aktif • Refresh otomatis tiap {REFRESH_SECONDS} detik
             </p>
           </div>
         </div>
@@ -141,10 +172,10 @@ export function KdsPage() {
 
           <Button
             variant="outline"
+            disabled={ordersQuery.isFetching}
             onClick={() => ordersQuery.refetch()}
-            loading={ordersQuery.isFetching}
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className={cn('h-4 w-4', ordersQuery.isFetching && 'animate-spin')} />
             Muat Ulang
           </Button>
         </div>
@@ -154,7 +185,7 @@ export function KdsPage() {
       <div className="flex-1 overflow-y-auto overscroll-contain p-4 scrollbar-thin sm:p-5">
         {ordersQuery.isLoading ? (
           <PageLoader label="Memuat antrean dapur..." />
-        ) : orders.length === 0 ? (
+        ) : visibleOrders.length === 0 ? (
           <EmptyState
             icon={<ChefHat className="h-7 w-7 text-[#10B981]" />}
             title="Semua pesanan selesai"
@@ -162,11 +193,13 @@ export function KdsPage() {
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {orders.map((order) => {
+            {visibleOrders.map((order) => {
               const createdMs = new Date(order.created_at).getTime();
-              const elapsedMin = Math.max(0, Math.floor((nowMs - createdMs) / 60000));
+              const elapsedSec = Math.max(0, Math.floor((nowMs - createdMs) / 1000));
+              const elapsedMin = Math.floor(elapsedSec / 60);
               const isWaitingPayment = order.payment_status === 'Pending';
               const isPriority = !isWaitingPayment && elapsedMin >= OVERDUE_MINUTES;
+              const isWarning = !isWaitingPayment && !isPriority && elapsedMin >= WARNING_MINUTES;
 
               return (
                 <div
@@ -177,45 +210,52 @@ export function KdsPage() {
                       ? 'border-dashed border-amber-400'
                       : isPriority
                       ? 'border-[#EF4444]'
+                      : isWarning
+                      ? 'border-[#F59E0B]'
                       : 'border-[#0A56C8]'
                   )}
                 >
                   {/* Card Top */}
                   <div
                     className={cn(
-                      'flex items-start justify-between gap-2 border-b px-4 py-3',
+                      'flex items-center justify-between gap-2.5 border-b px-4 py-3',
                       isWaitingPayment
                         ? 'border-amber-200 bg-amber-50'
                         : isPriority
                         ? 'border-red-200 bg-red-50'
+                        : isWarning
+                        ? 'border-amber-200 bg-amber-50/70'
                         : 'border-blue-100 bg-[#EFF6FF]'
                     )}
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-[#0F172A] tabular-nums">
+                      <p className="truncate text-[13px] font-bold leading-tight text-[#0F172A] tabular-nums">
                         {order.invoice_number}
                       </p>
-                      <p className="mt-0.5 truncate text-xs font-medium text-[#475569]">
+                      <p className="mt-1 truncate text-xs font-medium leading-tight text-[#475569]">
                         {order.customer_name || 'Pelanggan'} • {translateChannel(order.order_channel)}
                       </p>
                     </div>
 
                     <div
                       className={cn(
-                        'flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
+                        'flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-base font-extrabold leading-none tracking-tight tabular-nums',
+                        elapsedSec >= 3600 && 'text-[15px]',
                         isWaitingPayment
                           ? 'bg-amber-100 text-amber-800'
                           : isPriority
                           ? 'bg-red-100 text-red-700 animate-pulse'
+                          : isWarning
+                          ? 'bg-amber-100 text-amber-800'
                           : 'bg-white text-[#0A56C8]'
                       )}
                     >
                       {isPriority ? (
-                        <AlertTriangle className="h-3 w-3" />
+                        <AlertTriangle className="h-4 w-4 shrink-0" />
                       ) : (
-                        <Clock className="h-3 w-3" />
+                        <Clock className="h-4 w-4 shrink-0" />
                       )}
-                      {elapsedMin} mnt
+                      {formatElapsedTimer(elapsedSec)}
                     </div>
                   </div>
 
@@ -223,13 +263,15 @@ export function KdsPage() {
                   <div className="flex items-center justify-between px-4 pt-3">
                     <Badge
                       variant={
-                        isWaitingPayment ? 'warning' : isPriority ? 'danger' : 'primary'
+                        isWaitingPayment || isWarning ? 'warning' : isPriority ? 'danger' : 'primary'
                       }
                     >
                       {isWaitingPayment
                         ? 'WAITING PAYMENT'
                         : isPriority
                         ? 'PRIORITY'
+                        : isWarning
+                        ? 'PERHATIAN'
                         : 'IN PROGRESS'}
                     </Badge>
                     <span className="text-[11px] text-[#64748B] tabular-nums">
@@ -269,16 +311,15 @@ export function KdsPage() {
                     ))}
                   </div>
 
-                  {/* Action Button (Always icon + text per Design System) */}
+                  {/* Action Button (Always icon + text per Design System, 2x height for easy kitchen tap) */}
                   <div className="border-t border-[#E2E8F0] p-3">
                     <Button
                       variant={isWaitingPayment ? 'secondary' : isPriority ? 'danger' : 'primary'}
-                      className="w-full"
+                      className="min-h-[88px] w-full rounded-2xl text-base font-bold"
                       disabled={isWaitingPayment}
-                      loading={completingId === order.id}
-                      onClick={() => handleComplete(order)}
+                      onClick={() => void handleComplete(order)}
                     >
-                      <Check className="h-4 w-4" />
+                      <Check className="h-6 w-6" strokeWidth={2.5} />
                       {isWaitingPayment ? 'Menunggu Pembayaran' : 'Selesai'}
                     </Button>
                   </div>

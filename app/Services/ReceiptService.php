@@ -26,8 +26,18 @@ class ReceiptService
 
         $branch = $transaction->branch;
         $branchId = (int) $transaction->branch_id;
-        $logoUrl = (string) $this->settings->get('logo_url', '/images/icons/icon-192x192.png', $branchId);
+        $logoUrl = (string) $this->settings->get('logo_url', '/images/glaeze-logo.png', $branchId);
         $brandName = (string) $this->settings->get('brand_name', 'GLÆZE Burger', $branchId);
+
+        $receiptOptions = [
+            'show_logo' => (bool) $this->settings->get('receipt_show_logo', true, $branchId),
+            'show_notes' => (bool) $this->settings->get('receipt_show_notes', true, $branchId),
+            'show_social' => (bool) $this->settings->get('receipt_show_social', true, $branchId),
+            'show_cashier' => (bool) $this->settings->get('receipt_show_cashier', true, $branchId),
+            'paper_width' => (string) $this->settings->get('receipt_paper_width', '58mm', $branchId),
+            'copies' => max(1, min(3, (int) $this->settings->get('receipt_copies', 1, $branchId))),
+            'auto_print' => (bool) $this->settings->get('receipt_auto_print', false, $branchId),
+        ];
 
         return [
             'id' => $transaction->id,
@@ -54,6 +64,7 @@ class ReceiptService
             // Centralized brand logo URL (replaces mismatched localStorage keys)
             'brand_name' => $brandName,
             'logo_url' => $logoUrl,
+            'receipt_options' => $receiptOptions,
             // Structured branch block for new SPA frontend
             'branch' => [
                 'id' => $branch?->id,

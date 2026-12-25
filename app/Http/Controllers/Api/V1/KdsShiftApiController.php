@@ -8,28 +8,36 @@ use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Transaction;
 use App\Services\CheckoutService;
+use App\Services\SettingService;
 use App\Services\ShiftService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class KdsShiftApiController extends ApiController
 {
-    public function kdsOrders(Request $request): JsonResponse
+    public function kdsOrders(Request $request, SettingService $settings): JsonResponse
     {
         $branchId = $this->resolveBranchId($request);
         if (!$branchId) {
             return $this->fail('Pilih cabang spesifik (header X-Branch-Id) untuk KDS.', 422);
         }
 
-        $orders = Transaction::with(['items.product', 'items.variations', 'items.addons'])
+        $showWaiting = (bool) $settings->get('kds_show_waiting_payment', true, $branchId);
+
+        $query = Transaction::with(['items.product', 'items.variations', 'items.addons'])
             ->where('order_status', 'Belum')
-            ->where('payment_status', '!=', 'Voided')
-            ->orderBy('created_at', 'asc')
-            ->get();
+            ->where('payment_status', '!=', 'Voided');
+
+        if (!$showWaiting) {
+            $query->where('payment_status', 'Paid');
+        }
+
+        $orders = $query->orderBy('created_at', 'asc')->get();
 
         return $this->ok(KdsOrderResource::collection($orders)->resolve(), 'OK', [
             'sync_timestamp' => now()->setTimezone('Asia/Jakarta')->toIso8601String(),
             'active_count' => $orders->count(),
+            'show_waiting_payment' => $showWaiting,
         ]);
     }
 

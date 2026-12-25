@@ -28,6 +28,9 @@ export interface Branch {
   receipt_footer?: string | null;
   receipt_instagram?: string | null;
   receipt_tiktok?: string | null;
+  is_active?: boolean;
+  users_count?: number;
+  transactions_count?: number;
 }
 
 export interface User {
@@ -41,13 +44,60 @@ export interface User {
   last_login_at?: string | null;
 }
 
+export interface BranchReceiptFields {
+  id?: number;
+  name?: string;
+  code?: string;
+  address?: string | null;
+  city?: string | null;
+  phone?: string | null;
+  receipt_header?: string | null;
+  receipt_footer?: string | null;
+  receipt_instagram?: string | null;
+  receipt_tiktok?: string | null;
+}
+
+export interface SettingsMeta {
+  active_branch_id: number | null;
+  active_branch_name?: string | null;
+  branch_override_keys?: string[];
+  qris_using_env_fallback?: boolean;
+  qris_merchant_name?: string | null;
+  qris_merchant_city?: string | null;
+  qris_valid?: boolean;
+  branch_receipt?: BranchReceiptFields | null;
+  media_disk?: string;
+}
+
 export interface AppSettings {
   brand_name: string;
+  logo_url: string;
+  pb1_enabled?: boolean;
   pb1_tax_rate: number;
   hpp_costing_method?: 'weighted_average' | 'latest';
-  logo_url: string;
-  kds_overdue_minutes: number;
+  commission_gofood_pct?: number;
+  commission_grabfood_pct?: number;
+  commission_shopeefood_pct?: number;
+  qris_static_payload?: string;
   qris_expiry_minutes: number;
+  shift_required?: boolean;
+  shift_diff_tolerance?: number;
+  default_order_channel?: 'takeaway' | 'dine_in';
+  max_cashier_discount_percent?: number;
+  import_default_deduct_stock?: boolean;
+  kds_warning_minutes?: number;
+  kds_overdue_minutes: number;
+  kds_refresh_seconds?: number;
+  kds_sound_enabled?: boolean;
+  kds_show_waiting_payment?: boolean;
+  receipt_show_logo?: boolean;
+  receipt_show_notes?: boolean;
+  receipt_show_social?: boolean;
+  receipt_show_cashier?: boolean;
+  receipt_paper_width?: '58mm' | '80mm';
+  receipt_copies?: number;
+  receipt_auto_print?: boolean;
+  _meta?: SettingsMeta;
 }
 
 export interface Category {
@@ -64,6 +114,7 @@ export interface VariationOption {
   cost_modifier: number;
   is_default: boolean;
   is_active: boolean;
+  excluded_ingredients?: number[];
 }
 
 export interface VariationGroup {
@@ -71,8 +122,17 @@ export interface VariationGroup {
   name: string;
   type: 'single' | 'multiple';
   is_required: boolean;
-  sort_order: number;
+  sort_order?: number;
   options: VariationOption[];
+}
+
+export interface RecipeIngredient {
+  id: number;
+  name: string;
+  sku?: string | null;
+  unit: string;
+  cost_per_unit: number;
+  quantity: number;
 }
 
 export interface Addon {
@@ -80,8 +140,10 @@ export interface Addon {
   name: string;
   selling_price: number;
   cost_price?: number;
+  gross_margin?: number | null;
   is_active: boolean;
   is_available: boolean;
+  raw_materials?: RecipeIngredient[];
 }
 
 export interface Product {
@@ -101,6 +163,7 @@ export interface Product {
   calculated_stock: number;
   stock_status: 'in_stock' | 'low_stock' | 'out_of_stock' | string;
   image_url: string | null;
+  raw_materials?: RecipeIngredient[];
   variation_groups?: VariationGroup[];
   addons?: Addon[];
   updated_at?: string | null;
@@ -291,6 +354,7 @@ export interface Transaction {
   order_status: 'Belum' | 'Sudah' | 'Dibatalkan' | string;
   completed_at: string | null;
   voided_at: string | null;
+  voided_by_name?: string | null;
   void_reason: string | null;
   is_imported: boolean;
   cash_register_id: number | null;
@@ -332,6 +396,15 @@ export interface ReceiptPayload {
   change_amount: number | null;
   brand_name: string;
   logo_url: string;
+  receipt_options?: {
+    show_logo: boolean;
+    show_notes: boolean;
+    show_social: boolean;
+    show_cashier: boolean;
+    paper_width: '58mm' | '80mm' | string;
+    copies: number;
+    auto_print: boolean;
+  };
   branch: Branch;
   branch_name: string;
   branch_address: string;
@@ -403,6 +476,13 @@ export interface StockMovement {
   notes: string | null;
   user_name?: string | null;
   created_at: string | null;
+}
+
+export interface ExpenseCategory {
+  id: number;
+  name: string;
+  icon?: string | null;
+  is_restock: boolean;
 }
 
 export interface Expense {
@@ -488,13 +568,71 @@ export interface DashboardSummary {
   last_7_days: DailySeriesPayload;
 }
 
+export interface TrendSeriesPayload {
+  granularity: 'hour' | 'day' | 'month';
+  labels: string[];
+  revenue: number[];
+  expenses: number[];
+  operating_expenses: number[];
+  restock_expenses: number[];
+  orders: number[];
+  daily_totals_note?: {
+    operating_expenses: number;
+    restock_expenses: number;
+  };
+}
+
+export interface ChannelSplitItem {
+  channel: string;
+  orders: number;
+  net_sales: number;
+  total_amount: number;
+  commission: number;
+}
+
+export interface PaymentSplitItem {
+  method: string;
+  orders: number;
+  net_sales: number;
+  total_amount: number;
+}
+
+export interface TopProductItem {
+  product_id: number;
+  product_name: string;
+  quantity: number;
+  revenue: number;
+  cogs: number;
+  gross_profit: number;
+  margin_pct: number;
+}
+
+export interface WastageByReasonItem {
+  reason: string;
+  count: number;
+  total_loss: number;
+}
+
 export interface FinanceOverview {
   period: string;
   start_date: string;
   end_date: string;
+  start_date_local?: string;
+  end_date_local?: string;
   summary: FinanceSummary;
+  restock_expenses?: number;
+  total_cash_out?: number;
+  previous_period?: {
+    start_date: string;
+    end_date: string;
+    summary: FinanceSummary;
+  } | null;
   payment_split: Record<string, number>;
+  payment_split_detailed?: PaymentSplitItem[];
+  channel_split?: ChannelSplitItem[];
+  top_products?: TopProductItem[];
   expenses_by_category: Array<{ category_id: number; category_name: string; total: number }>;
+  trend_series?: TrendSeriesPayload;
   daily_series: DailySeriesPayload | null;
 }
 
@@ -502,15 +640,38 @@ export interface ProfitLossReport {
   period: string;
   start_date: string;
   end_date: string;
+  order_count?: number;
+  average_order_value?: number;
   gross_sales: number;
   discounts: number;
   net_sales: number;
   tax_collected: number;
   platform_commission: number;
+  gross_receipts_incl_tax?: number;
   cogs: number;
   wastage_loss: number;
   gross_profit: number;
   operating_expenses: Array<{ category_id: number; category_name: string; total: number }>;
   total_operating_expenses: number;
+  restock_expenses?: number;
   net_profit: number;
+  cogs_pct?: number;
+  opex_pct?: number;
+  gross_margin_pct?: number;
+  net_margin_pct?: number;
+  previous_period?: {
+    start_date: string;
+    end_date: string;
+    order_count: number;
+    gross_sales: number;
+    discounts: number;
+    net_sales: number;
+    cogs: number;
+    wastage_loss: number;
+    gross_profit: number;
+    operating_expenses: number;
+    net_profit: number;
+  } | null;
+  channel_split?: ChannelSplitItem[];
+  wastage_by_reason?: WastageByReasonItem[];
 }

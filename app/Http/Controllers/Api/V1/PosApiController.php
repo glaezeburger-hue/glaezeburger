@@ -53,13 +53,9 @@ class PosApiController extends ApiController
             'sync_timestamp' => now()->setTimezone('Asia/Jakarta')->toIso8601String(),
             'catalog_version' => $latestUpdated ? $latestUpdated->copy()->setTimezone('Asia/Jakarta')->toIso8601String() : null,
             'branch' => $branch,
-            'settings' => [
-                'brand_name' => $settings->get('brand_name', 'GLÆZE Burger', $branchId),
-                'pb1_tax_rate' => (float) $settings->get('pb1_tax_rate', 10, $branchId),
-                'logo_url' => $settings->get('logo_url', '/images/icons/icon-192x192.png', $branchId),
-                'kds_overdue_minutes' => (int) $settings->get('kds_overdue_minutes', 10, $branchId),
-                'qris_expiry_minutes' => (int) $settings->get('qris_expiry_minutes', 15, $branchId),
-            ],
+            'settings' => collect($settings->getAll($branchId))
+                ->except(['qris_static_payload'])
+                ->all(),
             'active_shift' => $activeShift ? (new ShiftResource($activeShift))->resolve() : null,
             'categories' => $categories,
             'products' => ProductResource::collection($products)->resolve(),

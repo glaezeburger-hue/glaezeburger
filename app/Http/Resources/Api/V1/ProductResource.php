@@ -30,6 +30,14 @@ class ProductResource extends JsonResource
             'calculated_stock' => (float) $this->calculated_stock,
             'stock_status' => $this->stock_status,
             'image_url' => \App\Support\MediaStorage::url($this->image_path),
+            'raw_materials' => $this->whenLoaded('rawMaterials', fn () => $this->rawMaterials->map(fn ($rm) => [
+                'id' => (int) $rm->id,
+                'name' => $rm->name,
+                'sku' => $rm->sku,
+                'unit' => $rm->unit,
+                'cost_per_unit' => (float) $rm->cost_per_unit,
+                'quantity' => (float) ($rm->pivot->quantity ?? 0),
+            ])->values()),
             'variation_groups' => $this->whenLoaded('variationGroups', fn () => $this->variationGroups->map(fn ($g) => [
                 'id' => (int) $g->id,
                 'name' => $g->name,

@@ -6,6 +6,7 @@ use App\Http\Resources\Api\V1\AuditLogResource;
 use App\Http\Resources\Api\V1\ExpenseResource;
 use App\Models\AuditLog;
 use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\RawMaterial;
 use App\Models\Transaction;
 use App\Models\Wastage;
@@ -48,20 +49,39 @@ class FinanceAuditApiController extends ApiController
         [$startDate, $endDate] = $reports->resolvePeriod($period, $request->query('date_from'), $request->query('date_to'));
 
         $summary = $reports->summarize($startDate, $endDate);
+        $restockExpenses = $reports->restockExpenses($startDate, $endDate);
         $expensesByCategory = $reports->operatingExpensesByCategory($startDate, $endDate)
             ->map(fn ($e) => [
                 'category_id' => (int) $e->expense_category_id,
                 'category_name' => $e->category->name ?? 'Lain-lain',
-                'total' => (float) $e->total,
-            ])->values();
+                'total' => round((float) $e->total, 2),
+            ])
+            ->sortByDesc('total')
+            ->values();
+
+        $prevRange = $reports->resolvePreviousPeriod($period, $startDate, $endDate);
+        $previousPeriod = $prevRange ? [
+            'start_date' => $prevRange[0]->toDateString(),
+            'end_date' => $prevRange[1]->toDateString(),
+            'summary' => $reports->summarize($prevRange[0], $prevRange[1]),
+        ] : null;
 
         return $this->ok([
             'period' => $period,
             'start_date' => $startDate->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
             'end_date' => $endDate->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
+            'start_date_local' => $startDate->toDateString(),
+            'end_date_local' => $endDate->toDateString(),
             'summary' => $summary,
+            'restock_expenses' => $restockExpenses,
+            'total_cash_out' => round($summary['operating_expenses'] + $restockExpenses, 2),
+            'previous_period' => $previousPeriod,
             'payment_split' => $reports->paymentSplit($startDate, $endDate),
+            'payment_split_detailed' => $reports->paymentSplitDetailed($startDate, $endDate),
+            'channel_split' => $reports->channelSplit($startDate, $endDate),
+            'top_products' => $reports->topProducts($startDate, $endDate, 8),
             'expenses_by_category' => $expensesByCategory,
+            'trend_series' => $reports->trendSeries($startDate, $endDate),
             'daily_series' => $startDate->diffInDays($endDate) <= 31 ? $reports->dailySeries($startDate, $endDate) : null,
         ]);
     }
@@ -72,29 +92,90 @@ class FinanceAuditApiController extends ApiController
         [$startDate, $endDate] = $reports->resolvePeriod($period, $request->query('date_from'), $request->query('date_to'));
 
         $summary = $reports->summarize($startDate, $endDate);
+        $restockExpenses = $reports->restockExpenses($startDate, $endDate);
         $operatingExpenses = $reports->operatingExpensesByCategory($startDate, $endDate)
             ->map(fn ($e) => [
                 'category_id' => (int) $e->expense_category_id,
                 'category_name' => $e->category->name ?? 'Lain-lain',
-                'total' => (float) $e->total,
-            ])->values();
+                'total' => round((float) $e->total, 2),
+            ])
+            ->sortByDesc('total')
+            ->values();
+
+        $netSales = (float) $summary['net_sales'];
+        $pct = fn (float $val) => $netSales > 0 ? round(($val / $netSales) * 100, 1) : 0.0;
+
+        $prevRange = $reports->resolvePreviousPeriod($period, $startDate, $endDate);
+        $prevSummary = $prevRange ? $reports->summarize($prevRange[0], $prevRange[1]) : null;
+        $previousPeriod = $prevRange ? [
+            'start_date' => $prevRange[0]->toDateString(),
+            'end_date' => $prevRange[1]->toDateString(),
+            'order_count' => $prevSummary['order_count'],
+            'gross_sales' => $prevSummary['gross_sales'],
+            'discounts' => $prevSummary['discounts'],
+            'net_sales' => $prevSummary['net_sales'],
+            'cogs' => $prevSummary['cogs'],
+            'wastage_loss' => $prevSummary['wastage_loss'],
+            'gross_profit' => $prevSummary['gross_profit'],
+            'operating_expenses' => $prevSummary['operating_expenses'],
+            'net_profit' => $prevSummary['net_profit'],
+        ] : null;
 
         return $this->ok([
             'period' => $period,
             'start_date' => $startDate->toDateString(),
             'end_date' => $endDate->toDateString(),
+            'order_count' => $summary['order_count'],
+            'average_order_value' => $summary['average_order_value'],
             'gross_sales' => $summary['gross_sales'],
             'discounts' => $summary['discounts'],
             'net_sales' => $summary['net_sales'],
             'tax_collected' => $summary['tax_collected'],
             'platform_commission' => $summary['platform_commission'],
+            'gross_receipts_incl_tax' => $summary['gross_receipts_incl_tax'],
             'cogs' => $summary['cogs'],
             'wastage_loss' => $summary['wastage_loss'],
             'gross_profit' => $summary['gross_profit'],
             'operating_expenses' => $operatingExpenses,
             'total_operating_expenses' => $summary['operating_expenses'],
+            'restock_expenses' => $restockExpenses,
             'net_profit' => $summary['net_profit'],
+            'cogs_pct' => $pct((float) $summary['cogs']),
+            'opex_pct' => $pct((float) $summary['operating_expenses']),
+            'gross_margin_pct' => $pct((float) $summary['gross_profit']),
+            'net_margin_pct' => $pct((float) $summary['net_profit']),
+            'previous_period' => $previousPeriod,
+            'channel_split' => $reports->channelSplit($startDate, $endDate),
+            'wastage_by_reason' => $reports->wastageByReason($startDate, $endDate),
         ]);
+    }
+
+    public function expenseCategories(): JsonResponse
+    {
+        $categories = ExpenseCategory::orderBy('name')->get(['id', 'name', 'icon', 'is_restock']);
+        return $this->ok($categories);
+    }
+
+    public function storeExpenseCategory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100|unique:expense_categories,name',
+            'icon' => 'nullable|string|max:50',
+            'is_restock' => 'boolean',
+        ]);
+
+        $category = ExpenseCategory::create([
+            'name' => $validated['name'],
+            'icon' => $validated['icon'] ?? 'receipt',
+            'is_restock' => $request->boolean('is_restock'),
+        ]);
+
+        return $this->ok([
+            'id' => (int) $category->id,
+            'name' => $category->name,
+            'icon' => $category->icon,
+            'is_restock' => (bool) $category->is_restock,
+        ], 'Kategori pengeluaran berhasil ditambahkan.', null, 201);
     }
 
     public function expenses(Request $request): JsonResponse
@@ -245,6 +326,15 @@ class FinanceAuditApiController extends ApiController
             $query->where('action', 'like', '%' . $request->action . '%');
         }
 
+        if ($request->filled('search')) {
+            $term = trim((string) $request->search);
+            $query->where(function ($q) use ($term) {
+                $q->where('action', 'like', "%{$term}%")
+                  ->orWhere('auditable_type', 'like', "%{$term}%")
+                  ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$term}%"));
+            });
+        }
+
         if ($request->filled('date_from') || $request->filled('date_to')) {
             $from = $request->filled('date_from') ? Carbon::parse($request->date_from)->startOfDay() : Carbon::createFromTimestamp(0);
             $to = $request->filled('date_to') ? Carbon::parse($request->date_to)->endOfDay() : now()->endOfDay();
@@ -254,10 +344,10 @@ class FinanceAuditApiController extends ApiController
         return $this->paginated($query->latest('created_at')->latest('id')->paginate($this->perPage($request, 20)), AuditLogResource::class);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request, FinanceReportService $reports): StreamedResponse
     {
-        $from = $request->filled('date_from') ? Carbon::parse($request->date_from)->startOfDay() : now()->startOfMonth();
-        $to = $request->filled('date_to') ? Carbon::parse($request->date_to)->endOfDay() : now()->endOfDay();
+        $period = (string) $request->query('period', ($request->filled('date_from') || $request->filled('date_to')) ? 'custom' : 'this_month');
+        [$from, $to] = $reports->resolvePeriod($period, $request->query('date_from'), $request->query('date_to'));
 
         $rows = Transaction::whereBetween('created_at', [$from, $to])
             ->orderBy('created_at')

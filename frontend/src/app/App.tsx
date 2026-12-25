@@ -14,9 +14,12 @@ import { KdsPage } from '@/features/kds/KdsPage';
 import { ShiftPage } from '@/features/shift/ShiftPage';
 import { OrdersPage } from '@/features/orders/OrdersPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
-import { InventoryPage } from '@/features/inventory/InventoryPage';
+import { ExpensesPage } from '@/features/expenses/ExpensesPage';
 import { VouchersPage } from '@/features/vouchers/VouchersPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { ProductsPage } from '@/features/catalog/ProductsPage';
+import { VariationsPage } from '@/features/catalog/VariationsPage';
+import { UsersPage } from '@/features/admin/UsersPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -159,7 +162,15 @@ export function App() {
             <Route path="/kds" element={<KdsPage />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/shift" element={<ShiftPage />} />
-            <Route path="/inventory" element={<InventoryPage />} />
+            <Route path="/inventory" element={<Navigate to="/products?tab=materials" replace />} />
+            <Route
+              path="/expenses"
+              element={
+                <RequireOwner>
+                  <ExpensesPage />
+                </RequireOwner>
+              }
+            />
             <Route
               path="/reports"
               element={
@@ -169,6 +180,33 @@ export function App() {
               }
             />
             <Route path="/vouchers" element={<VouchersPage />} />
+            <Route
+              path="/products"
+              element={
+                <RequireOwner>
+                  <ProductsPage />
+                </RequireOwner>
+              }
+            />
+            <Route
+              path="/variations"
+              element={
+                <RequireOwner>
+                  <VariationsPage />
+                </RequireOwner>
+              }
+            />
+            <Route path="/addons" element={<Navigate to="/variations?tab=addons" replace />} />
+            <Route path="/import" element={<Navigate to="/pos?mode=import" replace />} />
+            <Route
+              path="/users"
+              element={
+                <RequireOwner>
+                  <UsersPage />
+                </RequireOwner>
+              }
+            />
+            <Route path="/branches" element={<Navigate to="/users?tab=branches" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/pos" replace />} />

@@ -1,20 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ShoppingBag, Store } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { posApi, transactionsApi } from '@/api/endpoints';
+import { AlertCircle, History, RefreshCw, ShoppingBag, Store, Wallet } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { posApi, shiftApi, transactionsApi } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { db } from '@/db/schema';
 import { cacheBootstrapData, enqueueOfflineOrder } from '@/db/sync';
-import type { Category, Product, QrisCharge, ReceiptPayload, Transaction } from '@/types/api';
-import { formatRupiah } from '@/lib/format';
-import { useAuthStore } from '@/stores/authStore';
+import { printerService } from '@/services/printer/bluetoothPrinter';
+import type { AppSettings, Category, Product, QrisCharge, ReceiptPayload, Transaction } from '@/types/api';
+import { cn, formatRupiah } from '@/lib/format';
+import { isOwnerRole, useAuthStore } from '@/stores/authStore';
 import { useCartStore } from '@/stores/cartStore';
+import { useImportCartStore } from '@/stores/importCartStore';
 import { useUiStore } from '@/stores/uiStore';
 import { PageLoader } from '@/components/ui/Misc';
 import { Button } from '@/components/ui/Button';
 import { ProductGrid } from './ProductGrid';
 import { CartPanel } from './CartPanel';
+import { ImportCartPanel } from './ImportCartPanel';
 import { VariationModal } from './VariationModal';
 import { PaymentModal } from './PaymentModal';
 import { QrisModal } from './QrisModal';
@@ -22,6 +25,15 @@ import { ReceiptPreviewModal } from './ReceiptPreviewModal';
 
 export function PosPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const user = useAuthStore((s) => s.user);
+  const canImport = isOwnerRole(user);
+  const isImportMode = canImport && searchParams.get('mode') === 'import';
+  const setMode = (mode: 'pos' | 'import') => {
+    setSearchParams(mode === 'import' ? { mode: 'import' } : {}, { replace: true });
+    setMobileCartOpen(false);
+  };
+
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
   const items = useCartStore((s) => s.items);
   const paymentMethod = useCartStore((s) => s.paymentMethod);
@@ -34,6 +46,18 @@ export function PosPage() {
   const clearCart = useCartStore((s) => s.clearCart);
   const buildCheckoutPayload = useCartStore((s) => s.buildCheckoutPayload);
   const getTotals = useCartStore((s) => s.getTotals);
+
+  // Isolated Import Cart State
+  const importItems = useImportCartStore((s) => s.items);
+  const importDeductStock = useImportCartStore((s) => s.deductStock);
+  const setImportDeductStock = useImportCartStore((s) => s.setDeductStock);
+  const setOrderChannel = useCartStore((s) => s.setOrderChannel);
+  const addImportItem = useImportCartStore((s) => s.addItem);
+  const updateImportQty = useImportCartStore((s) => s.updateQty);
+  const resetAfterImport = useImportCartStore((s) => s.resetAfterImport);
+  const buildImportPayload = useImportCartStore((s) => s.buildImportPayload);
+  const getImportTotals = useImportCartStore((s) => s.getTotals);
+  const settingsAppliedRef = useRef(false);
 
   const isOnline = useUiStore((s) => s.isOnline);
   const toast = useUiStore((s) => s.toast);
@@ -55,6 +79,17 @@ export function PosPage() {
 
   const numericBranchId = typeof activeBranchId === 'number' ? activeBranchId : null;
 
+  // Live active shift check (shared queryKey with ShiftPage so opening/closing syncs immediately)
+  const shiftQuery = useQuery({
+    queryKey: ['shift-active', numericBranchId],
+    enabled: numericBranchId !== null && isOnline,
+    staleTime: 15_000,
+    queryFn: async () => {
+      const res = await shiftApi.active();
+      return res.data;
+    },
+  });
+
   // Offline-first bootstrap query backed by ETag + Dexie cache
   const bootstrapQuery = useQuery({
     queryKey: ['pos-bootstrap', numericBranchId],
@@ -63,7 +98,7 @@ export function PosPage() {
     queryFn: async () => {
       const metaEntry = await db.meta.get(`bootstrap_branch_${numericBranchId}`);
       const cachedMeta = metaEntry?.value as
-        | { etag?: string | null; settings?: { pb1_tax_rate?: number } }
+        | { etag?: string | null; settings?: Partial<AppSettings> }
         | undefined;
 
       if (!navigator.onLine) {
@@ -73,6 +108,7 @@ export function PosPage() {
           products,
           categories,
           pb1TaxRate: cachedMeta?.settings?.pb1_tax_rate ?? 10,
+          settings: cachedMeta?.settings ?? null,
           fromCache: true,
         };
       }
@@ -86,6 +122,7 @@ export function PosPage() {
             products,
             categories,
             pb1TaxRate: cachedMeta?.settings?.pb1_tax_rate ?? 10,
+            settings: cachedMeta?.settings ?? null,
             fromCache: true,
           };
         }
@@ -97,6 +134,7 @@ export function PosPage() {
             products: fresh.response.data.products as Product[],
             categories: fresh.response.data.categories as Category[],
             pb1TaxRate: fresh.response.data.settings.pb1_tax_rate ?? 10,
+            settings: fresh.response.data.settings as AppSettings,
             fromCache: false,
           };
         }
@@ -104,6 +142,7 @@ export function PosPage() {
           products,
           categories,
           pb1TaxRate: cachedMeta?.settings?.pb1_tax_rate ?? 10,
+          settings: cachedMeta?.settings ?? null,
           fromCache: true,
         };
       }
@@ -114,10 +153,14 @@ export function PosPage() {
         products: payload.products as Product[],
         categories: payload.categories as Category[],
         pb1TaxRate: payload.settings.pb1_tax_rate ?? 10,
+        settings: payload.settings as AppSettings,
         fromCache: false,
       };
     },
   });
+
+  const posSettings = bootstrapQuery.data?.settings ?? null;
+  const shiftRequired = posSettings?.shift_required ?? true;
 
   useEffect(() => {
     if (bootstrapQuery.data?.pb1TaxRate !== undefined) {
@@ -125,35 +168,101 @@ export function PosPage() {
     }
   }, [bootstrapQuery.data?.pb1TaxRate, setTaxRate]);
 
+  useEffect(() => {
+    if (!posSettings || settingsAppliedRef.current) return;
+    if (items.length === 0 && (posSettings.default_order_channel === 'takeaway' || posSettings.default_order_channel === 'dine_in')) {
+      setOrderChannel(posSettings.default_order_channel);
+    }
+    if (importItems.length === 0 && posSettings.import_default_deduct_stock !== undefined) {
+      setImportDeductStock(Boolean(posSettings.import_default_deduct_stock));
+    }
+    settingsAppliedRef.current = true;
+  }, [posSettings, items.length, importItems.length, setOrderChannel, setImportDeductStock]);
+
   const products = bootstrapQuery.data?.products ?? [];
   const categories = bootstrapQuery.data?.categories ?? [];
 
   const cartQtyByProduct = useMemo(() => {
     const map: Record<number, number> = {};
-    for (const item of items) {
+    const activeList = isImportMode ? importItems : items;
+    for (const item of activeList) {
       map[item.productId] = (map[item.productId] ?? 0) + item.quantity;
     }
     return map;
-  }, [items]);
+  }, [isImportMode, importItems, items]);
 
   const totals = getTotals();
+  const importTotals = getImportTotals();
+  const activeTotals = isImportMode ? importTotals : totals;
 
   const handleProductTap = (product: Product) => {
     const hasOptions = (product.variation_groups?.length ?? 0) > 0 || (product.addons?.length ?? 0) > 0;
     if (hasOptions) {
       setVariationProduct(product);
+    } else if (isImportMode) {
+      addImportItem({ product, quantity: 1 });
     } else {
       addItem({ product, quantity: 1 });
     }
   };
 
   const handleQuickPlus = (product: Product) => {
-    addItem({ product, quantity: 1 });
+    if (isImportMode) {
+      addImportItem({ product, quantity: 1 });
+    } else {
+      addItem({ product, quantity: 1 });
+    }
   };
 
   const handleQuickMinus = (product: Product) => {
-    const match = items.find((i) => i.productId === product.id);
-    if (match) updateQty(match.signature, -1);
+    if (isImportMode) {
+      const match = importItems.find((i) => i.productId === product.id);
+      if (match) updateImportQty(match.signature, -1);
+    } else {
+      const match = items.find((i) => i.productId === product.id);
+      if (match) updateQty(match.signature, -1);
+    }
+  };
+
+  const handleSubmitImport = async () => {
+    if (!numericBranchId || importItems.length === 0) return;
+    if (!isOnline) {
+      toast({
+        type: 'warning',
+        title: 'Import wajib Online',
+        message: 'Sambungkan koneksi internet untuk menyimpan data transaksi historis.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = buildImportPayload();
+      const res = await transactionsApi.importHistorical(payload);
+      toast({
+        type: 'success',
+        title: `Import ${res.data.invoice_number} tersimpan`,
+        message: payload.deduct_stock
+          ? 'Masuk ke riwayat & laporan; stok bahan baku telah dipotong.'
+          : 'Masuk ke riwayat & laporan. Siap input nota berikutnya.',
+      });
+      resetAfterImport();
+      setMobileCartOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      if (payload.deduct_stock) {
+        void queryClient.invalidateQueries({ queryKey: ['pos-bootstrap', numericBranchId] });
+        void queryClient.invalidateQueries({ queryKey: ['raw-materials'] });
+        void queryClient.invalidateQueries({ queryKey: ['stock-movements'] });
+      }
+    } catch (err) {
+      toast({
+        type: 'error',
+        title: 'Gagal menyimpan import',
+        message: err instanceof Error ? err.message : 'Periksa kembali data transaksi.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCheckout = async () => {
@@ -215,7 +324,17 @@ export function PosPage() {
       });
 
       const receiptRes = await transactionsApi.receiptData(tx.id);
-      setReceipt(receiptRes.data);
+      if (posSettings?.receipt_auto_print && printerService.isConnected()) {
+        const pr = await printerService.printReceipt(receiptRes.data);
+        if (pr.success) {
+          toast({ type: 'success', title: 'Struk dicetak otomatis' });
+        } else {
+          toast({ type: 'warning', title: 'Auto-print gagal', message: pr.error });
+          setReceipt(receiptRes.data);
+        }
+      } else {
+        setReceipt(receiptRes.data);
+      }
     } catch (err) {
       if (!(err instanceof ApiError)) {
         // Network failure -> queue safely offline!
@@ -235,6 +354,9 @@ export function PosPage() {
           message: 'Pesanan masuk ke antrean perangkat dan aman dari duplikasi.',
         });
       } else {
+        if (/shift/i.test(err.message)) {
+          void shiftQuery.refetch();
+        }
         toast({
           type: 'error',
           title: 'Checkout gagal',
@@ -259,7 +381,17 @@ export function PosPage() {
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       toast({ type: 'success', title: `QRIS ${inv} lunas`, message: 'Pesanan dikirim ke layar dapur.' });
       const receiptRes = await transactionsApi.receiptData(txId);
-      setReceipt(receiptRes.data);
+      if (posSettings?.receipt_auto_print && printerService.isConnected()) {
+        const pr = await printerService.printReceipt(receiptRes.data);
+        if (pr.success) {
+          toast({ type: 'success', title: 'Struk QRIS dicetak otomatis' });
+        } else {
+          toast({ type: 'warning', title: 'Auto-print gagal', message: pr.error });
+          setReceipt(receiptRes.data);
+        }
+      } else {
+        setReceipt(receiptRes.data);
+      }
     } catch (err) {
       toast({
         type: 'error',
@@ -313,8 +445,47 @@ export function PosPage() {
     );
   }
 
-  if (bootstrapQuery.isLoading) {
+  if (bootstrapQuery.isLoading || (!isImportMode && isOnline && shiftQuery.isLoading)) {
     return <PageLoader label="Memuat katalog menu cabang..." />;
+  }
+
+  if (shiftRequired && !isImportMode && isOnline && shiftQuery.isSuccess && shiftQuery.data === null) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-[24px] border border-[#E2E8F0] bg-white p-7 text-center shadow-sm">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <Wallet className="h-7 w-7" />
+          </div>
+          <h2 className="text-lg font-bold tracking-tight text-[#0F172A]">Shift Belum Dibuka</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#64748B]">
+            Buka shift kasir dengan memasukkan modal awal laci terlebih dahulu sebelum melayani pesanan di POS.
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5">
+            <Link to="/shift" className="w-full">
+              <Button size="lg" className="w-full">
+                <Wallet className="h-4 w-4" />
+                Buka Shift Kasir
+              </Button>
+            </Link>
+            {canImport && (
+              <Button variant="outline" className="w-full border-amber-300 text-amber-700 hover:bg-amber-50" onClick={() => setMode('import')}>
+                <History className="h-4 w-4" />
+                Atau Masuk Mode Import Data
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              className="w-full"
+              loading={shiftQuery.isFetching}
+              onClick={() => shiftQuery.refetch()}
+            >
+              <RefreshCw className="h-4 w-4" />
+              Cek Ulang Status Shift
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (bootstrapQuery.isError && products.length === 0) {
@@ -339,6 +510,37 @@ export function PosPage() {
     );
   }
 
+  const modeSwitchSlot = canImport ? (
+    <div className="flex shrink-0 items-center rounded-full border border-[#E2E8F0] bg-white p-1 shadow-sm">
+      <button
+        type="button"
+        onClick={() => setMode('pos')}
+        className={cn(
+          'flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors',
+          !isImportMode
+            ? 'bg-[#0A56C8] text-white shadow-sm'
+            : 'text-[#64748B] hover:text-[#0F172A]'
+        )}
+      >
+        <ShoppingBag className="h-3.5 w-3.5" />
+        Kasir
+      </button>
+      <button
+        type="button"
+        onClick={() => setMode('import')}
+        className={cn(
+          'flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors',
+          isImportMode
+            ? 'bg-amber-600 text-white shadow-sm'
+            : 'text-[#64748B] hover:text-[#0F172A]'
+        )}
+      >
+        <History className="h-3.5 w-3.5" />
+        Import Data
+      </button>
+    </div>
+  ) : undefined;
+
   return (
     <div className="relative flex h-full w-full overflow-hidden">
       {/* Left: Product Grid (~65% on tablet landscape) */}
@@ -354,30 +556,48 @@ export function PosPage() {
           onProductTap={handleProductTap}
           onQuickPlus={handleQuickPlus}
           onQuickMinus={handleQuickMinus}
+          mode={isImportMode ? 'import' : 'pos'}
+          allowOutOfStock={isImportMode && !importDeductStock}
+          headerSlot={modeSwitchSlot}
         />
       </div>
 
       {/* Right: Sticky Cart Panel (visible >= 1024px tablet landscape & desktop) */}
       <aside className="hidden lg:flex w-[364px] xl:w-[396px] shrink-0 flex-col border-l border-[#E2E8F0] bg-white">
-        <CartPanel
-          onProceedToPayment={() => setPaymentModalOpen(true)}
-        />
+        {isImportMode ? (
+          <ImportCartPanel
+            products={products}
+            submitting={submitting}
+            onSubmitImport={handleSubmitImport}
+          />
+        ) : (
+          <CartPanel
+            onProceedToPayment={() => setPaymentModalOpen(true)}
+          />
+        )}
       </aside>
 
       {/* Mobile / Portrait Floating Cart Bar */}
-      {totals.itemCount > 0 && (
+      {activeTotals.itemCount > 0 && (
         <div className="fixed inset-x-3 bottom-[76px] z-20 lg:hidden md:bottom-4 md:left-[88px]">
           <button
             type="button"
             onClick={() => setMobileCartOpen(true)}
-            className="flex min-h-[52px] w-full items-center justify-between rounded-2xl bg-[#0A56C8] px-4 text-white shadow-lg transition-colors hover:bg-[#0844A0]"
+            className={cn(
+              'flex min-h-[52px] w-full items-center justify-between rounded-2xl px-4 text-white shadow-lg transition-colors',
+              isImportMode
+                ? 'bg-amber-600 hover:bg-amber-700'
+                : 'bg-[#0A56C8] hover:bg-[#0844A0]'
+            )}
           >
             <div className="flex items-center gap-2.5 text-sm font-semibold tabular-nums">
-              <ShoppingBag className="h-5 w-5" />
-              <span>{totals.itemCount} item</span>
+              {isImportMode ? <History className="h-5 w-5" /> : <ShoppingBag className="h-5 w-5" />}
+              <span>
+                {activeTotals.itemCount} item{isImportMode ? ' (Import)' : ''}
+              </span>
             </div>
             <span className="text-sm font-bold tabular-nums">
-              Lihat • {formatRupiah(totals.total)}
+              Lihat • {formatRupiah(activeTotals.total)}
             </span>
           </button>
         </div>
@@ -393,13 +613,22 @@ export function PosPage() {
             className="flex h-full w-full max-w-[400px] flex-col bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <CartPanel
-              onProceedToPayment={() => {
-                setMobileCartOpen(false);
-                setPaymentModalOpen(true);
-              }}
-              onCloseDrawer={() => setMobileCartOpen(false)}
-            />
+            {isImportMode ? (
+              <ImportCartPanel
+                products={products}
+                submitting={submitting}
+                onSubmitImport={handleSubmitImport}
+                onCloseDrawer={() => setMobileCartOpen(false)}
+              />
+            ) : (
+              <CartPanel
+                onProceedToPayment={() => {
+                  setMobileCartOpen(false);
+                  setPaymentModalOpen(true);
+                }}
+                onCloseDrawer={() => setMobileCartOpen(false)}
+              />
+            )}
           </div>
         </div>
       )}
@@ -425,12 +654,21 @@ export function PosPage() {
         open={Boolean(variationProduct)}
         onClose={() => setVariationProduct(null)}
         onAdd={(params) => {
-          addItem(params);
-          toast({
-            type: 'success',
-            title: `${params.product.name} ditambahkan`,
-            message: `${params.quantity}x ke keranjang`,
-          });
+          if (isImportMode) {
+            addImportItem(params);
+            toast({
+              type: 'success',
+              title: `${params.product.name} ditambahkan`,
+              message: `${params.quantity}x ke keranjang import`,
+            });
+          } else {
+            addItem(params);
+            toast({
+              type: 'success',
+              title: `${params.product.name} ditambahkan`,
+              message: `${params.quantity}x ke keranjang`,
+            });
+          }
         }}
       />
 

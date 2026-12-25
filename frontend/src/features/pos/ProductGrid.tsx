@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
+  History,
   ImageOff,
   Minus,
   Plus,
@@ -7,7 +8,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import type { Category, Product } from '@/types/api';
-import { cn, formatRupiah } from '@/lib/format';
+import { cn, formatRupiah, normalizeStockStatus } from '@/lib/format';
 
 function getCategoryImage(name: string, slug?: string): string | null {
   const s = (slug ?? '').toLowerCase();
@@ -41,6 +42,9 @@ export function ProductGrid({
   onProductTap,
   onQuickPlus,
   onQuickMinus,
+  mode = 'pos',
+  allowOutOfStock = false,
+  headerSlot,
 }: {
   categories: Category[];
   products: Product[];
@@ -52,7 +56,11 @@ export function ProductGrid({
   onProductTap: (product: Product) => void;
   onQuickPlus: (product: Product) => void;
   onQuickMinus: (product: Product) => void;
+  mode?: 'pos' | 'import';
+  allowOutOfStock?: boolean;
+  headerSlot?: ReactNode;
 }) {
+  const isImport = mode === 'import';
   const countByCategory = useMemo(() => {
     const map: Record<number, number> = {};
     for (const p of products) {
@@ -73,18 +81,36 @@ export function ProductGrid({
   }, [products, selectedCategoryId, searchQuery]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#F4F6FA]">
-      {/* Clean Search + Category Tiles Bar (no duplicate clock/date/user) */}
+    <div className={cn('flex h-full min-h-0 flex-col', isImport ? 'bg-[#FFFDF7]' : 'bg-[#F4F6FA]')}>
+      {/* Import Mode Safety Banner */}
+      {isImport && (
+        <div className="shrink-0 flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 sm:px-5">
+          <History className="h-4 w-4 shrink-0 text-amber-600" />
+          <span className="truncate">
+            MODE IMPORT DATA — Transaksi dicatat ke tanggal mundur &amp; tidak masuk ke Layar Dapur atau Kas Shift.
+          </span>
+        </div>
+      )}
+
+      {/* Clean Search + Mode Switch + Category Tiles Bar */}
       <div className="shrink-0 space-y-3 px-4 pt-3.5 pb-2 sm:px-5">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari nama menu atau SKU..."
-            className="min-h-[42px] w-full rounded-full border border-[#E2E8F0] bg-white pl-10 pr-4 text-sm font-medium text-[#0F172A] shadow-sm placeholder:text-[#94A3B8] transition-colors focus:border-[#0A56C8] focus:outline-none focus:ring-2 focus:ring-[#0A56C8]/15"
-          />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Cari nama menu atau SKU..."
+              className={cn(
+                'min-h-[42px] w-full rounded-full border border-[#E2E8F0] bg-white pl-10 pr-4 text-sm font-medium text-[#0F172A] shadow-sm placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2',
+                isImport
+                  ? 'focus:border-amber-500 focus:ring-amber-500/15'
+                  : 'focus:border-[#0A56C8] focus:ring-[#0A56C8]/15'
+              )}
+            />
+          </div>
+          {headerSlot}
         </div>
 
         {/* Square 3D Illustration Category Cards */}
@@ -95,7 +121,9 @@ export function ProductGrid({
             className={cn(
               'flex min-w-[92px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3 py-2 transition-all duration-150',
               selectedCategoryId === 'all'
-                ? 'border-[#0A56C8] bg-[#EFF6FF] shadow-sm ring-1 ring-[#0A56C8]/15'
+                ? isImport
+                  ? 'border-amber-500 bg-amber-50 shadow-sm ring-1 ring-amber-500/15'
+                  : 'border-[#0A56C8] bg-[#EFF6FF] shadow-sm ring-1 ring-[#0A56C8]/15'
                 : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
             )}
           >
@@ -108,7 +136,11 @@ export function ProductGrid({
             <span
               className={cn(
                 'text-[11px] font-semibold leading-tight',
-                selectedCategoryId === 'all' ? 'text-[#0A56C8]' : 'text-[#334155]'
+                selectedCategoryId === 'all'
+                  ? isImport
+                    ? 'text-amber-700'
+                    : 'text-[#0A56C8]'
+                  : 'text-[#334155]'
               )}
             >
               Semua Menu
@@ -131,7 +163,9 @@ export function ProductGrid({
                 className={cn(
                   'flex min-w-[92px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3 py-2 transition-all duration-150',
                   active
-                    ? 'border-[#0A56C8] bg-[#EFF6FF] shadow-sm ring-1 ring-[#0A56C8]/15'
+                    ? isImport
+                      ? 'border-amber-500 bg-amber-50 shadow-sm ring-1 ring-amber-500/15'
+                      : 'border-[#0A56C8] bg-[#EFF6FF] shadow-sm ring-1 ring-[#0A56C8]/15'
                     : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
                 )}
               >
@@ -146,7 +180,11 @@ export function ProductGrid({
                   <div
                     className={cn(
                       'flex h-11 w-11 items-center justify-center rounded-xl',
-                      active ? 'bg-[#0A56C8] text-white' : 'bg-[#F1F5F9] text-[#475569]'
+                      active
+                        ? isImport
+                          ? 'bg-amber-600 text-white'
+                          : 'bg-[#0A56C8] text-white'
+                        : 'bg-[#F1F5F9] text-[#475569]'
                     )}
                   >
                     <Utensils className="h-5 w-5" strokeWidth={2} />
@@ -155,7 +193,7 @@ export function ProductGrid({
                 <span
                   className={cn(
                     'max-w-[84px] truncate text-[11px] font-semibold leading-tight',
-                    active ? 'text-[#0A56C8]' : 'text-[#334155]'
+                    active ? (isImport ? 'text-amber-700' : 'text-[#0A56C8]') : 'text-[#334155]'
                   )}
                 >
                   {cat.name}
@@ -180,10 +218,15 @@ export function ProductGrid({
         ) : (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-3.5 xl:grid-cols-4">
             {filteredProducts.map((product) => {
-              const outOfStock =
-                product.stock_status === 'out_of_stock' ||
+              const stockState = normalizeStockStatus(
+                product.stock_status,
+                product.is_recipe_based ? product.calculated_stock : product.stock
+              );
+              const isZeroStock =
+                stockState === 'out_of_stock' ||
                 (product.is_recipe_based ? product.calculated_stock <= 0 : product.stock <= 0);
-              const lowStock = !outOfStock && product.stock_status === 'low_stock';
+              const outOfStock = isZeroStock && !allowOutOfStock;
+              const lowStock = !isZeroStock && stockState === 'low_stock';
               const inCartQty = cartQtyByProduct[product.id] ?? 0;
               const hasOptions =
                 (product.variation_groups?.length ?? 0) > 0 || (product.addons?.length ?? 0) > 0;
@@ -199,7 +242,11 @@ export function ProductGrid({
                     outOfStock
                       ? 'cursor-not-allowed border-[#E2E8F0] opacity-60'
                       : inCartQty > 0
-                      ? 'cursor-pointer border-[#0A56C8] shadow-sm ring-2 ring-[#0A56C8]/12'
+                      ? isImport
+                        ? 'cursor-pointer border-amber-500 shadow-sm ring-2 ring-amber-500/15'
+                        : 'cursor-pointer border-[#0A56C8] shadow-sm ring-2 ring-[#0A56C8]/12'
+                      : isImport
+                      ? 'cursor-pointer border-[#E2E8F0] shadow-sm hover:border-amber-300'
                       : 'cursor-pointer border-[#E2E8F0] shadow-sm hover:border-[#93C5FD]'
                   )}
                 >
@@ -218,19 +265,24 @@ export function ProductGrid({
                       </div>
                     )}
 
-                    {(outOfStock || lowStock) && (
+                    {(outOfStock || lowStock || (isZeroStock && allowOutOfStock)) && (
                       <span
                         className={cn(
                           'absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold shadow-sm',
                           outOfStock ? 'bg-[#EF4444] text-white' : 'bg-[#F59E0B] text-white'
                         )}
                       >
-                        {outOfStock ? 'Habis' : 'Menipis'}
+                        {outOfStock ? 'Habis' : isZeroStock ? 'Stok 0' : 'Menipis'}
                       </span>
                     )}
 
                     {inCartQty > 0 && (
-                      <span className="absolute right-2 top-2 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#0A56C8] px-1.5 text-[11px] font-bold text-white tabular-nums shadow">
+                      <span
+                        className={cn(
+                          'absolute right-2 top-2 flex h-6 min-w-[24px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white tabular-nums shadow',
+                          isImport ? 'bg-amber-600' : 'bg-[#0A56C8]'
+                        )}
+                      >
                         {inCartQty}
                       </span>
                     )}
@@ -246,7 +298,12 @@ export function ProductGrid({
                     className="mt-auto flex items-center justify-between gap-2 pt-2"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <span className="text-sm font-bold text-[#0A56C8] tabular-nums">
+                    <span
+                      className={cn(
+                        'text-sm font-bold tabular-nums',
+                        isImport ? 'text-amber-700' : 'text-[#0A56C8]'
+                      )}
+                    >
                       {formatRupiah(product.selling_price)}
                     </span>
 
@@ -270,7 +327,12 @@ export function ProductGrid({
                         type="button"
                         disabled={outOfStock}
                         onClick={() => (hasOptions ? onProductTap(product) : onQuickPlus(product))}
-                        className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0A56C8] text-white shadow-sm transition-colors hover:bg-[#0844A0] disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]"
+                        className={cn(
+                          'flex h-10 w-10 items-center justify-center rounded-full text-white shadow-sm transition-colors disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]',
+                          isImport
+                            ? 'bg-amber-600 hover:bg-amber-700'
+                            : 'bg-[#0A56C8] hover:bg-[#0844A0]'
+                        )}
                         aria-label={`Tambah ${product.name}`}
                       >
                         <Plus className="h-4 w-4" strokeWidth={2.4} />

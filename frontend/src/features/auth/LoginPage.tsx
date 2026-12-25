@@ -75,14 +75,18 @@ export function LoginPage() {
     <div className="flex min-h-[100dvh] w-full items-center justify-center bg-[#F8FAFC] p-4">
       <div className="w-full max-w-[420px] rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-7 flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0A56C8] text-xl font-bold text-white">
-            G
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#0A56C8] p-1">
+            <img
+              src="/spa/brand/glaeze-logo-mark.png"
+              alt="Glaeze Burger"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">GLÆZE Burger</h1>
+            <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">Glaeze Burger</h1>
             <p className="flex items-center gap-1 text-xs font-medium text-[#64748B]">
               <Store className="h-3.5 w-3.5" />
-              Sistem Kasir &amp; Layar Dapur POS v2
+              Sistem Kasir &amp; Layar Dapur
             </p>
           </div>
         </div>

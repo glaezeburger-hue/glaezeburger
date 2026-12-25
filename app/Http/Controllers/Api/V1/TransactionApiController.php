@@ -14,7 +14,7 @@ class TransactionApiController extends ApiController
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Transaction::with(['items.product', 'items.variations', 'items.addons', 'user', 'voucher']);
+        $query = Transaction::withTrashed()->with(['items.product', 'items.variations', 'items.addons', 'user', 'voidedBy', 'voucher']);
 
         if ($request->filled('search')) {
             $search = (string) $request->search;
@@ -55,15 +55,19 @@ class TransactionApiController extends ApiController
         return $this->paginated($paginator, TransactionResource::class);
     }
 
-    public function show(Transaction $transaction): JsonResponse
+    public function show(int $transaction): JsonResponse
     {
-        $transaction->load(['items.product', 'items.variations', 'items.addons', 'user', 'voucher']);
-        return $this->ok((new TransactionResource($transaction))->resolve());
+        $tx = Transaction::withTrashed()
+            ->with(['items.product', 'items.variations', 'items.addons', 'user', 'voidedBy', 'voucher'])
+            ->findOrFail($transaction);
+
+        return $this->ok((new TransactionResource($tx))->resolve());
     }
 
-    public function receiptData(Transaction $transaction, ReceiptService $receipts): JsonResponse
+    public function receiptData(int $transaction, ReceiptService $receipts): JsonResponse
     {
-        return $this->ok($receipts->buildPayload($transaction));
+        $tx = Transaction::withTrashed()->findOrFail($transaction);
+        return $this->ok($receipts->buildPayload($tx));
     }
 
     public function confirmPayment(Request $request, Transaction $transaction, CheckoutService $checkout): JsonResponse
@@ -102,23 +106,33 @@ class TransactionApiController extends ApiController
         }
 
         $validated = $request->validate([
+            'idempotency_key' => 'nullable|string|max:64',
             'transaction_date' => 'required|date|before_or_equal:today',
+            'transaction_time' => 'nullable|date_format:H:i',
+            'customer_name' => 'nullable|string|max:120',
             'payment_method' => 'required|in:Cash,QRIS',
             'order_channel' => 'nullable|string|in:pos,dine_in,takeaway,gofood,grabfood,shopeefood',
             'platform_commission_amount' => 'nullable|numeric|min:0',
+            'deduct_stock' => 'boolean',
             'cart' => 'required|array|min:1',
             'cart.*.id' => 'required|integer',
             'cart.*.quantity' => 'required|integer|min:1',
-            'cart.*.custom_price' => 'required|numeric|min:0',
+            'cart.*.custom_price' => 'nullable|numeric|min:0',
             'cart.*.notes' => 'nullable|string|max:255',
+            'cart.*.variations' => 'nullable|array',
+            'cart.*.addons' => 'nullable|array',
+            'cart.*.addons.*.id' => 'required_with:cart.*.addons|integer',
+            'cart.*.addons.*.quantity' => 'required_with:cart.*.addons|integer|min:1',
             'apply_tax' => 'boolean',
             'discount_type' => 'nullable|in:percentage,nominal',
             'discount_value' => 'nullable|numeric|min:0',
         ]);
 
-        $tx = $checkout->importHistorical($validated, $branchId, (int) $request->user()->id);
-        $tx->load(['items.product', 'user']);
-
-        return $this->ok((new TransactionResource($tx))->resolve(), 'Transaksi historis berhasil diimpor.', null, 201);
+        try {
+            $tx = $checkout->importHistorical($validated, $branchId, (int) $request->user()->id);
+            return $this->ok((new TransactionResource($tx))->resolve(), 'Transaksi historis berhasil diimpor.', null, 201);
+        } catch (\RuntimeException $e) {
+            return $this->fail($e->getMessage(), 422);
+        }
     }
 }

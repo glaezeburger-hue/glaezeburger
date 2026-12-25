@@ -315,14 +315,13 @@ export class ThermalPrinterService {
     this.emit();
   }
 
-  private formatLine(left: string, right: string): string {
-    const LINE_WIDTH = 32;
+  private formatLine(left: string, right: string, lineWidth = 32): string {
     let l = String(left || '');
     const r = String(right || '');
-    if (l.length + r.length >= LINE_WIDTH) {
-      l = l.substring(0, Math.max(0, LINE_WIDTH - r.length - 1));
+    if (l.length + r.length >= lineWidth) {
+      l = l.substring(0, Math.max(0, lineWidth - r.length - 1));
     }
-    const spaces = Math.max(1, LINE_WIDTH - l.length - r.length);
+    const spaces = Math.max(1, lineWidth - l.length - r.length);
     return l + ' '.repeat(spaces) + r;
   }
 
@@ -414,105 +413,141 @@ export class ThermalPrinterService {
       const DOUBLE_HW = [GS, 0x21, 0x11];
       const NORMAL = [GS, 0x21, 0x00];
 
-      const DASH = '--------------------------------\n';
-      const EQUAL = '================================\n';
-      const DOT = '................................\n';
+      const opts = {
+        showLogo: data.receipt_options?.show_logo ?? true,
+        showNotes: data.receipt_options?.show_notes ?? true,
+        showSocial: data.receipt_options?.show_social ?? true,
+        showCashier: data.receipt_options?.show_cashier ?? true,
+        paperWidth: data.receipt_options?.paper_width ?? '58mm',
+        copies: Math.max(1, Math.min(3, data.receipt_options?.copies ?? 1)),
+      };
+      const lineWidth = opts.paperWidth === '80mm' ? 48 : 32;
+
+      const DASH = `${'-'.repeat(lineWidth)}\n`;
+      const EQUAL = `${'='.repeat(lineWidth)}\n`;
+      const DOT = `${'.'.repeat(lineWidth)}\n`;
       const fmt = (n: number | null | undefined) =>
         new Intl.NumberFormat('id-ID').format(Math.round(Number(n ?? 0)));
 
-      add(INIT);
-      add(ALIGN_CENTER);
+      const buildSingleCopy = async (copyIndex: number) => {
+        add(INIT);
+        add(ALIGN_CENTER);
 
-      const logoBytes = data.logo_url ? await this.imageToEscPos(data.logo_url, 180) : null;
-      if (logoBytes?.length) {
-        add(logoBytes);
-      } else {
+        const logoBytes = opts.showLogo && data.logo_url ? await this.imageToEscPos(data.logo_url, opts.paperWidth === '80mm' ? 240 : 180) : null;
+        if (logoBytes?.length) {
+          add(logoBytes);
+        } else {
+          add(BOLD_ON);
+          add(DOUBLE_HW);
+          add(`${(data.brand_name || 'GLAEZE').toUpperCase().slice(0, 16)}\n`);
+          add(NORMAL);
+          add(BOLD_OFF);
+        }
         add(BOLD_ON);
-        add(DOUBLE_HW);
-        add('GLAEZE\n');
+        add(`${data.branch?.receipt_header || data.receipt_header || 'Street Smash Burger'}\n`);
+        add(BOLD_OFF);
+        add(`${data.branch?.name || data.branch_name || 'GLAEZE Burger'}\n`);
+        if (data.branch?.address || data.branch_address) {
+          add(`${data.branch?.address || data.branch_address}\n`);
+        }
+        if (data.branch?.city || data.branch_city) {
+          add(`${data.branch?.city || data.branch_city}\n`);
+        }
+        if (data.branch?.phone) {
+          add(`Tel: ${data.branch.phone}\n`);
+        }
+        if (opts.copies > 1) {
+          add(copyIndex === 0 ? '[ SALINAN PELANGGAN ]\n' : `[ SALINAN #${copyIndex + 1} ]\n`);
+        }
+        add(EQUAL);
+
+        add(ALIGN_LEFT);
+        add(`${this.formatLine('No.', data.invoice_number || '-', lineWidth)}\n`);
+        add(`${this.formatLine('Tgl', data.created_at || '-', lineWidth)}\n`);
+        if (opts.showCashier) {
+          add(`${this.formatLine('Kasir', (data.cashier || 'Kasir').substring(0, 20), lineWidth)}\n`);
+        }
+        if (data.customer_name) {
+          add(`${this.formatLine('Nama', data.customer_name.substring(0, 20), lineWidth)}\n`);
+        }
+        add(`${this.formatLine('Bayar', data.payment_method || 'Cash', lineWidth)}\n`);
+        add(DASH);
+
+        for (const item of data.items) {
+          add(BOLD_ON);
+          const name = item.product_name || 'Menu';
+          add(name.length > lineWidth ? `${name.slice(0, lineWidth)}\n${name.slice(lineWidth, lineWidth * 2)}\n` : `${name}\n`);
+          add(BOLD_OFF);
+
+          for (const v of item.variations || []) {
+            const sign = v.price_modifier < 0 ? '-' : '+';
+            const priceStr = v.price_modifier !== 0 ? `${v.price_modifier > 0 ? '+' : ''}${fmt(v.price_modifier)}` : '';
+            add(`${this.formatLine(`  ${sign} ${v.option}`, priceStr, lineWidth)}\n`);
+          }
+          for (const a of item.addons || []) {
+            const qtyPrefix = a.quantity > 1 ? `${a.quantity}x ` : '';
+            const priceStr = a.price > 0 ? `+${fmt(a.price * a.quantity)}` : '';
+            add(`${this.formatLine(`  * ${qtyPrefix}${a.name}`, priceStr, lineWidth)}\n`);
+          }
+          if (opts.showNotes && item.notes) {
+            add(`  Catatan: ${item.notes.slice(0, lineWidth - 11)}\n`);
+          }
+          add(`${this.formatLine(`  ${item.quantity}x ${fmt(item.price)}`, fmt(item.subtotal), lineWidth)}\n`);
+        }
+
+        add(DASH);
+        add(`${this.formatLine('Subtotal', fmt(data.subtotal), lineWidth)}\n`);
+        if (data.discount_amount > 0) {
+          add(`${this.formatLine('Diskon', `-${fmt(data.discount_amount)}`, lineWidth)}\n`);
+        }
+        if (data.voucher_discount_amount > 0) {
+          add(`${this.formatLine(`Voucher ${data.voucher_code || ''}`.trim().slice(0, 20), `-${fmt(data.voucher_discount_amount)}`, lineWidth)}\n`);
+        }
+        if (data.tax_amount > 0) {
+          const taxLabel = data.tax_rate > 0 ? `PB1 (${data.tax_rate}%)` : 'PB1';
+          add(`${this.formatLine(taxLabel, fmt(data.tax_amount), lineWidth)}\n`);
+        }
+
+        add(EQUAL);
+        add(BOLD_ON);
+        add(DOUBLE_H);
+        add(`${this.formatLine('TOTAL', `Rp${fmt(data.total_amount)}`, lineWidth)}\n`);
         add(NORMAL);
         add(BOLD_OFF);
-      }
-      add(BOLD_ON);
-      add(`${data.branch?.receipt_header || data.receipt_header || 'Street Smash Burger'}\n`);
-      add(BOLD_OFF);
-      add(`${data.branch?.name || data.branch_name || 'GLAEZE Burger'}\n`);
-      if (data.branch?.city || data.branch_city) {
-        add(`${data.branch?.city || data.branch_city}\n`);
-      }
-      add(EQUAL);
+        add(EQUAL);
 
-      add(ALIGN_LEFT);
-      add(`${this.formatLine('No.', data.invoice_number || '-')}\n`);
-      add(`${this.formatLine('Tgl', data.created_at || '-')}\n`);
-      add(`${this.formatLine('Kasir', (data.cashier || 'Kasir').substring(0, 20))}\n`);
-      if (data.customer_name) {
-        add(`${this.formatLine('Nama', data.customer_name.substring(0, 20))}\n`);
-      }
-      add(`${this.formatLine('Bayar', data.payment_method || 'Cash')}\n`);
-      add(DASH);
-
-      for (const item of data.items) {
-        add(BOLD_ON);
-        const name = item.product_name || 'Menu';
-        add(name.length > 32 ? `${name.slice(0, 32)}\n${name.slice(32, 64)}\n` : `${name}\n`);
-        add(BOLD_OFF);
-
-        for (const v of item.variations || []) {
-          const sign = v.price_modifier < 0 ? '-' : '+';
-          const priceStr = v.price_modifier !== 0 ? `${v.price_modifier > 0 ? '+' : ''}${fmt(v.price_modifier)}` : '';
-          add(`${this.formatLine(`  ${sign} ${v.option}`, priceStr)}\n`);
+        if (data.payment_method.toUpperCase() === 'CASH') {
+          add(`${this.formatLine('Tunai', fmt(data.cash_received), lineWidth)}\n`);
+          add(`${this.formatLine('Kembali', fmt(data.change_amount), lineWidth)}\n`);
+        } else {
+          const qrisLabel =
+            data.payment_status === 'Paid'
+              ? 'LUNAS (QRIS)'
+              : data.payment_status === 'Voided'
+              ? 'DIBATALKAN (VOID)'
+              : data.payment_status === 'Expired'
+              ? 'KEDALUWARSA'
+              : 'MENUNGGU BAYAR';
+          add(`${this.formatLine('Status', qrisLabel, lineWidth)}\n`);
         }
-        for (const a of item.addons || []) {
-          const qtyPrefix = a.quantity > 1 ? `${a.quantity}x ` : '';
-          const priceStr = a.price > 0 ? `+${fmt(a.price * a.quantity)}` : '';
-          add(`${this.formatLine(`  * ${qtyPrefix}${a.name}`, priceStr)}\n`);
+
+        add(ALIGN_CENTER);
+        add(DOT);
+        add(`${data.branch?.receipt_footer || data.receipt_footer || 'Terima kasih!'}\n`);
+        if (opts.showSocial) {
+          const ig = data.branch?.receipt_instagram || data.receipt_instagram || '@glaezeburger';
+          const tt = data.branch?.receipt_tiktok || data.receipt_tiktok || '@glaezeburger';
+          add(ig === tt ? `IG & TikTok: ${ig}\n` : `IG: ${ig}\nTikTok: ${tt}\n`);
         }
-        if (item.notes) {
-          add(`  Catatan: ${item.notes.slice(0, 21)}\n`);
-        }
-        add(`${this.formatLine(`  ${item.quantity}x ${fmt(item.price)}`, fmt(item.subtotal))}\n`);
-      }
+        add(EQUAL);
+        add('\n');
+        add(INIT);
+        add('\n\n');
+      };
 
-      add(DASH);
-      add(`${this.formatLine('Subtotal', fmt(data.subtotal))}\n`);
-      if (data.discount_amount > 0) {
-        add(`${this.formatLine('Diskon', `-${fmt(data.discount_amount)}`)}\n`);
+      for (let c = 0; c < opts.copies; c++) {
+        await buildSingleCopy(c);
       }
-      if (data.voucher_discount_amount > 0) {
-        add(`${this.formatLine(`Voucher ${data.voucher_code || ''}`.trim().slice(0, 20), `-${fmt(data.voucher_discount_amount)}`)}\n`);
-      }
-      if (data.tax_amount > 0) {
-        const taxLabel = data.tax_rate > 0 ? `PB1 (${data.tax_rate}%)` : 'PB1';
-        add(`${this.formatLine(taxLabel, fmt(data.tax_amount))}\n`);
-      }
-
-      add(EQUAL);
-      add(BOLD_ON);
-      add(DOUBLE_H);
-      add(`${this.formatLine('TOTAL', `Rp${fmt(data.total_amount)}`)}\n`);
-      add(NORMAL);
-      add(BOLD_OFF);
-      add(EQUAL);
-
-      if (data.payment_method.toUpperCase() === 'CASH') {
-        add(`${this.formatLine('Tunai', fmt(data.cash_received))}\n`);
-        add(`${this.formatLine('Kembali', fmt(data.change_amount))}\n`);
-      } else {
-        const qrisLabel = data.payment_status === 'Paid' ? 'LUNAS (QRIS)' : 'MENUNGGU BAYAR';
-        add(`${this.formatLine('Status', qrisLabel)}\n`);
-      }
-
-      add(ALIGN_CENTER);
-      add(DOT);
-      add(`${data.branch?.receipt_footer || data.receipt_footer || 'Terima kasih!'}\n`);
-      const ig = data.branch?.receipt_instagram || data.receipt_instagram || '@glaezeburger';
-      const tt = data.branch?.receipt_tiktok || data.receipt_tiktok || '@glaezeburger';
-      add(ig === tt ? `IG & TikTok: ${ig}\n` : `IG: ${ig}\nTikTok: ${tt}\n`);
-      add(EQUAL);
-      add('\n');
-      add(INIT);
-      add('\n\n');
 
       const dataBytes = new Uint8Array(buffer);
       const CHUNK = 128;
@@ -537,6 +572,84 @@ export class ThermalPrinterService {
     } finally {
       this.isPrinting = false;
     }
+  }
+  async printTestPage(info?: {
+    brandName?: string;
+    branchName?: string;
+    paperWidth?: '58mm' | '80mm';
+  }): Promise<{ success: boolean; error?: string }> {
+    const sampleReceipt: ReceiptPayload = {
+      id: 0,
+      invoice_number: 'TEST-PRINT-001',
+      customer_name: 'Pelanggan Uji',
+      created_at: new Date().toLocaleString('id-ID', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Jakarta',
+      }),
+      created_at_iso: new Date().toISOString(),
+      cashier: 'Tes Koneksi',
+      order_channel: 'takeaway',
+      subtotal: 25000,
+      discount_amount: 0,
+      voucher_code: null,
+      voucher_discount_amount: 0,
+      net_sales: 25000,
+      tax_rate: 0,
+      tax_amount: 0,
+      total_amount: 25000,
+      payment_method: 'Cash',
+      payment_status: 'Paid',
+      payment_provider: 'cash',
+      payment_reference: null,
+      cash_received: 50000,
+      change_amount: 25000,
+      brand_name: info?.brandName || 'GLÆZE Burger',
+      logo_url: '',
+      receipt_options: {
+        show_logo: false,
+        show_notes: true,
+        show_social: true,
+        show_cashier: true,
+        paper_width: info?.paperWidth || '58mm',
+        copies: 1,
+        auto_print: false,
+      },
+      branch: {
+        id: 0,
+        name: info?.branchName || 'Tes Printer',
+        code: 'TST',
+        receipt_header: 'TES CETAK PRINTER',
+        receipt_footer: 'Koneksi Bluetooth Normal!',
+        receipt_instagram: '@glaezeburger',
+        receipt_tiktok: '@glaezeburger',
+      },
+      branch_name: info?.branchName || 'Tes Printer',
+      branch_address: '',
+      branch_city: '',
+      receipt_header: 'TES CETAK PRINTER',
+      receipt_footer: 'Koneksi Bluetooth Normal!',
+      receipt_instagram: '@glaezeburger',
+      receipt_tiktok: '@glaezeburger',
+      items: [
+        {
+          product_name: 'THE ORIGINAL GLAEZE',
+          quantity: 1,
+          price: 25000,
+          cost_price: 0,
+          subtotal: 25000,
+          notes: 'Tes karakter & garis',
+          variations: [],
+          addons: [],
+        },
+      ],
+    };
+
+    return this.printReceipt(sampleReceipt);
   }
 }
 

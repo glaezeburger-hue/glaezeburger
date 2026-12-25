@@ -166,4 +166,136 @@ class ApiV1ContractTest extends TestCase
             ->assertStatus(422)
             ->assertJson(['success' => false]);
     }
+
+    public function test_settings_are_genuinely_enforced_across_pos_kds_shift_qris_and_auth(): void
+    {
+        $ownerToken = $this->ownerB1->createToken('settings-owner')->plainTextToken;
+        $ownerHdr = ['Authorization' => "Bearer {$ownerToken}", 'X-Branch-Id' => (string) $this->branch1->id];
+
+        $cashierToken = $this->cashierB1->createToken('settings-cashier')->plainTextToken;
+        $cashierHdr = ['Authorization' => "Bearer {$cashierToken}", 'X-Branch-Id' => (string) $this->branch1->id];
+
+        // 1. Validate QRIS endpoint
+        $base = '00020101021126610014COM.GO-JEK.WWW01189360091436238863780210G6238863780303UMI51440014ID.CO.QRIS.WWW0215ID10264884866180303UMI5204581253033605802ID5913GLAEZE BURGER6006BEKASI6105175306304';
+        $validQris = $base . QrisService::calculateCrc16($base);
+
+        $this->withHeaders($ownerHdr)
+            ->postJson('/api/v1/settings/validate-qris', ['payload' => $validQris])
+            ->assertOk()
+            ->assertJsonPath('data.merchant_name', 'GLAEZE BURGER')
+            ->assertJsonPath('data.merchant_city', 'BEKASI');
+
+        // 2. Update branch-scoped settings
+        $this->withHeaders($ownerHdr)
+            ->putJson('/api/v1/settings', [
+                'scope' => 'branch',
+                'pb1_enabled' => false,
+                'max_cashier_discount_percent' => 10,
+                'commission_gofood_pct' => 20,
+                'kds_show_waiting_payment' => false,
+                'shift_diff_tolerance' => 5000,
+                'receipt_show_cashier' => false,
+                'receipt_copies' => 2,
+                'qris_static_payload' => $validQris,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.pb1_enabled', false)
+            ->assertJsonPath('data.kds_show_waiting_payment', false);
+
+        // 3. Branch receipt update
+        $this->withHeaders($ownerHdr)
+            ->putJson('/api/v1/settings/branch-receipt', [
+                'receipt_header' => 'Fresh Smash Daily',
+                'receipt_footer' => 'Sampai jumpa lagi!',
+                'phone' => '08123456789',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.receipt_header', 'Fresh Smash Daily');
+
+        // 4. Cashier blocked from >10% manual discount (reset guard cache when switching tokens in same test)
+        $this->app->make('auth')->forgetGuards();
+        $this->withHeaders($cashierHdr)
+            ->postJson('/api/v1/pos/checkout', [
+                'payment_method' => 'Cash',
+                'discount_type' => 'percentage',
+                'discount_value' => 25,
+                'cart' => [[
+                    'id' => $this->burgerB1->id,
+                    'quantity' => 1,
+                    'variations' => [$this->spicyGroup->id => ['selected' => [$this->noSpicyOpt->id]]],
+                ]],
+            ])
+            ->assertStatus(422);
+
+        // 5. pb1_enabled = false forces 0 tax even if apply_tax = true & GoFood commission auto-calculated
+        $this->app->make('auth')->forgetGuards();
+        $co = $this->withHeaders($ownerHdr)
+            ->postJson('/api/v1/pos/checkout', [
+                'payment_method' => 'QRIS',
+                'order_channel' => 'gofood',
+                'apply_tax' => true,
+                'cart' => [[
+                    'id' => $this->burgerB1->id,
+                    'quantity' => 1,
+                    'variations' => [$this->spicyGroup->id => ['selected' => [$this->noSpicyOpt->id]]],
+                ]],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.tax_amount', 0)
+            ->assertJsonPath('data.platform_commission_amount', 5000);
+
+        // 6. kds_show_waiting_payment = false hides Pending QRIS order
+        $this->withHeaders($ownerHdr)
+            ->getJson('/api/v1/kds/orders')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // 7. Receipt payload includes receipt_options & branch receipt updates
+        $this->withHeaders($ownerHdr)
+            ->getJson('/api/v1/transactions/' . $co->json('data.id') . '/receipt-data')
+            ->assertOk()
+            ->assertJsonPath('data.receipt_options.show_cashier', false)
+            ->assertJsonPath('data.receipt_options.copies', 2)
+            ->assertJsonPath('data.branch.receipt_header', 'Fresh Smash Daily');
+
+        // 8. shift_diff_tolerance allows closing shift within Rp 5.000 without notes
+        $this->withHeaders($ownerHdr)
+            ->postJson('/api/v1/shifts/close', ['closing_balance' => 97000])
+            ->assertOk()
+            ->assertJsonPath('data.difference', -3000);
+
+        // 9. shift_required = false allows checkout with NO active shift
+        $this->withHeaders($ownerHdr)
+            ->putJson('/api/v1/settings', ['scope' => 'branch', 'shift_required' => false])
+            ->assertOk();
+
+        $this->withHeaders($ownerHdr)
+            ->postJson('/api/v1/pos/checkout', [
+                'payment_method' => 'Cash',
+                'cart' => [[
+                    'id' => $this->burgerB1->id,
+                    'quantity' => 1,
+                    'variations' => [$this->spicyGroup->id => ['selected' => [$this->noSpicyOpt->id]]],
+                ]],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.cash_register_id', null);
+
+        // 10. Password change succeeds & verifies old password
+        $this->withHeaders($ownerHdr)
+            ->postJson('/api/v1/auth/change-password', [
+                'current_password' => 'wrongpass',
+                'password' => 'newpass1234',
+                'password_confirmation' => 'newpass1234',
+            ])
+            ->assertStatus(422);
+
+        $this->withHeaders($ownerHdr)
+            ->postJson('/api/v1/auth/change-password', [
+                'current_password' => 'password123',
+                'password' => 'newpass1234',
+                'password_confirmation' => 'newpass1234',
+            ])
+            ->assertOk();
+    }
 }

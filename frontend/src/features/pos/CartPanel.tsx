@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   ChevronDown,
   ChevronUp,
@@ -10,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { posApi } from '@/api/endpoints';
+import { authApi, posApi } from '@/api/endpoints';
 import type { OrderChannel } from '@/types/api';
 import { cn, formatRupiah } from '@/lib/format';
 import { useAuthStore } from '@/stores/authStore';
@@ -34,6 +35,9 @@ export function CartPanel({
   onCloseDrawer?: () => void;
 }) {
   const activeBranch = useAuthStore((s) => s.activeBranch);
+  const activeBranchId = useAuthStore((s) => s.activeBranchId);
+  const user = useAuthStore((s) => s.user);
+  const isCashier = user?.role === 'cashier';
   const items = useCartStore((s) => s.items);
   const customerName = useCartStore((s) => s.customerName);
   const orderChannel = useCartStore((s) => s.orderChannel);
@@ -56,8 +60,19 @@ export function CartPanel({
   const [voucherInput, setVoucherInput] = useState('');
   const [validatingVoucher, setValidatingVoucher] = useState(false);
 
+  const settingsQuery = useQuery({
+    queryKey: ['settings', typeof activeBranchId === 'number' ? activeBranchId : null],
+    enabled: isOnline,
+    staleTime: 30_000,
+    queryFn: async () => (await authApi.getSettings()).data,
+  });
+
   const totals = getTotals();
   const hasPromo = totals.discountAmount > 0 || totals.voucherDiscountAmount > 0;
+  const maxCashierDiscountPct = Number(settingsQuery.data?.max_cashier_discount_percent ?? 100);
+  const effectiveDiscountPct = totals.subtotal > 0 ? (totals.discountAmount / totals.subtotal) * 100 : 0;
+  const cashierDiscountExceeded =
+    isCashier && totals.discountAmount > 0 && maxCashierDiscountPct < 100 && effectiveDiscountPct > maxCashierDiscountPct + 0.01;
 
   const handleApplyVoucher = async () => {
     const code = voucherInput.trim().toUpperCase();
@@ -312,6 +327,11 @@ export function CartPanel({
                       />
                     )}
                   </div>
+                  {cashierDiscountExceeded && (
+                    <p className="text-[11px] font-semibold text-[#EF4444]">
+                      Maksimal diskon kasir adalah {maxCashierDiscountPct}%. Kurangi diskon atau minta otorisasi Owner.
+                    </p>
+                  )}
                 </div>
 
                 {/* Voucher Code */}
@@ -384,7 +404,7 @@ export function CartPanel({
             size="lg"
             variant="primary"
             className="w-full justify-between px-4 rounded-xl tabular-nums"
-            disabled={items.length === 0}
+            disabled={items.length === 0 || cashierDiscountExceeded}
             onClick={onProceedToPayment}
           >
             <span className="text-sm font-semibold">Bayar Sekarang</span>

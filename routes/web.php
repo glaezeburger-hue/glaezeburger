@@ -44,6 +44,11 @@ Route::get('/up', function () {
     }
 })->name('health.up');
 
+// Primary entry point: redirect root directly to the new React 19 Offline-First SPA
+Route::get('/', function () {
+    return redirect('/app/pos');
+})->name('home');
+
 // New React 19 Offline-First SPA (served from public/spa/index.html, zero conflict with legacy Blade routes)
 Route::get('/app/{any?}', function () {
     $spaIndex = public_path('spa/index.html');
@@ -57,21 +62,6 @@ Route::get('/app/{any?}', function () {
 })->where('any', '.*')->name('spa.index');
 
 Route::middleware(['auth', 'branch'])->group(function () {
-    
-    // ==========================================
-    // DISPATCHER ROUTE
-    // ==========================================
-    Route::get('/', function () {
-        $role = auth()->user()->role;
-        if (in_array($role, ['owner', 'super_owner'])) {
-            return redirect()->route('dashboard');
-        } elseif ($role === 'cashier') {
-            return redirect()->route('pos.index');
-        } elseif ($role === 'kitchen') {
-            return redirect()->route('kds.index');
-        }
-        return abort(403);
-    })->name('home');
 
     // ==========================================
     // SUPER OWNER ONLY ROUTES (Branch Management)

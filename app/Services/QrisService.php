@@ -54,38 +54,16 @@ class QrisService implements PaymentProviderInterface
 
         $payload = trim((string) $rawPayload);
 
-        if ($payload === '') {
-            throw new RuntimeException('Static QRIS payload is not configured.');
-        }
-
-        if (strlen($payload) < 20 || !preg_match('/6304[0-9A-Fa-f]{4}$/', $payload)) {
-            throw new RuntimeException('Format Static QRIS payload tidak valid (CRC tag 6304 tidak ditemukan).');
-        }
-
-        // Verify original CRC16 integrity
-        $payloadToCheck = substr($payload, 0, -4);
-        $originalCrc = strtoupper(substr($payload, -4));
-        if (self::calculateCrc16($payloadToCheck) !== $originalCrc) {
-            throw new RuntimeException('Checksum CRC16 pada Static QRIS payload tidak valid.');
+        $validation = self::validateStaticPayload($payload);
+        if (!$validation['valid']) {
+            throw new RuntimeException($validation['error'] ?? 'Static QRIS payload tidak valid.');
         }
 
         // 1. Remove old CRC (last 8 chars: 6304 + 4 hex chars)
         $payloadWithoutCrc = substr($payload, 0, -8);
 
         // 2. Parse TLV (Tag-Length-Value)
-        $tags = [];
-        $index = 0;
-        $length = strlen($payloadWithoutCrc);
-        while ($index < $length) {
-            if ($index + 4 > $length) {
-                throw new RuntimeException('Struktur TLV QRIS tidak valid.');
-            }
-            $tagId = substr($payloadWithoutCrc, $index, 2);
-            $tagLen = (int) substr($payloadWithoutCrc, $index + 2, 2);
-            $tagVal = substr($payloadWithoutCrc, $index + 4, $tagLen);
-            $tags[$tagId] = $tagVal;
-            $index += 4 + $tagLen;
-        }
+        $tags = self::parseTlv($payloadWithoutCrc);
 
         // 3. Switch Point of Initiation Method (Tag 01) Static (11) -> Dynamic (12)
         if (isset($tags['01']) && $tags['01'] === '11') {
@@ -107,6 +85,69 @@ class QrisService implements PaymentProviderInterface
         $payloadToHash = $reconstructedPayload . '6304';
 
         return $payloadToHash . self::calculateCrc16($payloadToHash);
+    }
+
+    /**
+     * Validate a static EMVCo QRIS payload string and extract merchant info.
+     *
+     * @return array{valid: bool, error: ?string, merchant_name: ?string, merchant_city: ?string}
+     */
+    public static function validateStaticPayload(string $rawPayload): array
+    {
+        $payload = trim($rawPayload);
+        if ($payload === '') {
+            return ['valid' => false, 'error' => 'Static QRIS payload is not configured.', 'merchant_name' => null, 'merchant_city' => null];
+        }
+
+        if (strlen($payload) < 20 || !preg_match('/6304[0-9A-Fa-f]{4}$/', $payload)) {
+            return ['valid' => false, 'error' => 'Format Static QRIS payload tidak valid (CRC tag 6304 tidak ditemukan).', 'merchant_name' => null, 'merchant_city' => null];
+        }
+
+        $payloadToCheck = substr($payload, 0, -4);
+        $originalCrc = strtoupper(substr($payload, -4));
+        if (self::calculateCrc16($payloadToCheck) !== $originalCrc) {
+            return ['valid' => false, 'error' => 'Checksum CRC16 pada Static QRIS payload tidak valid.', 'merchant_name' => null, 'merchant_city' => null];
+        }
+
+        try {
+            $tags = self::parseTlv(substr($payload, 0, -8));
+        } catch (RuntimeException $e) {
+            return ['valid' => false, 'error' => $e->getMessage(), 'merchant_name' => null, 'merchant_city' => null];
+        }
+
+        return [
+            'valid' => true,
+            'error' => null,
+            'merchant_name' => $tags['59'] ?? null,
+            'merchant_city' => $tags['60'] ?? null,
+        ];
+    }
+
+    /**
+     * Parse EMVCo TLV (Tag-Length-Value) sequence into an associative map.
+     *
+     * @return array<string, string>
+     */
+    private static function parseTlv(string $data): array
+    {
+        $tags = [];
+        $index = 0;
+        $length = strlen($data);
+        while ($index < $length) {
+            if ($index + 4 > $length) {
+                throw new RuntimeException('Struktur TLV QRIS tidak valid.');
+            }
+            $tagId = substr($data, $index, 2);
+            $tagLen = (int) substr($data, $index + 2, 2);
+            if ($index + 4 + $tagLen > $length) {
+                throw new RuntimeException('Panjang tag TLV QRIS tidak sesuai.');
+            }
+            $tagVal = substr($data, $index + 4, $tagLen);
+            $tags[$tagId] = $tagVal;
+            $index += 4 + $tagLen;
+        }
+
+        return $tags;
     }
 
     /**

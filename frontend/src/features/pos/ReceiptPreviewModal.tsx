@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Printer } from 'lucide-react';
 import type { ReceiptPayload } from '@/types/api';
-import { formatRupiah } from '@/lib/format';
+import { formatQrisReceiptStatus, formatRupiah } from '@/lib/format';
 import { printerService } from '@/services/printer/bluetoothPrinter';
 import { useUiStore } from '@/stores/uiStore';
 import { Modal } from '@/components/ui/Modal';
@@ -20,6 +20,15 @@ export function ReceiptPreviewModal({
   const toast = useUiStore((s) => s.toast);
 
   if (!receipt) return null;
+
+  const opts = {
+    showLogo: receipt.receipt_options?.show_logo ?? true,
+    showNotes: receipt.receipt_options?.show_notes ?? true,
+    showSocial: receipt.receipt_options?.show_social ?? true,
+    showCashier: receipt.receipt_options?.show_cashier ?? true,
+    paperWidth: receipt.receipt_options?.paper_width ?? '58mm',
+    copies: receipt.receipt_options?.copies ?? 1,
+  };
 
   const handlePrint = async () => {
     setPrinting(true);
@@ -57,8 +66,8 @@ export function ReceiptPreviewModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Preview Struk Thermal (58mm)"
-      subtitle={receipt.invoice_number}
+      title={`Preview Struk Thermal (${opts.paperWidth})`}
+      subtitle={`${receipt.invoice_number}${opts.copies > 1 ? ` • ${opts.copies}x rangkap` : ''}`}
       size="sm"
       footer={
         <div className="flex items-center gap-2.5">
@@ -67,14 +76,18 @@ export function ReceiptPreviewModal({
           </Button>
           <Button variant="primary" className="flex-1" loading={printing} onClick={handlePrint}>
             <Printer className="h-4 w-4" />
-            Cetak Struk
+            {opts.copies > 1 ? `Cetak (${opts.copies}x)` : 'Cetak Struk'}
           </Button>
         </div>
       }
     >
-      <div className="mx-auto w-[280px] rounded-xl border border-[#CBD5E1] bg-white p-4 font-mono text-[11px] leading-snug text-[#0F172A] shadow-inner">
+      <div
+        className={`mx-auto rounded-xl border border-[#CBD5E1] bg-white p-4 font-mono text-[11px] leading-snug text-[#0F172A] shadow-inner ${
+          opts.paperWidth === '80mm' ? 'w-[340px]' : 'w-[280px]'
+        }`}
+      >
         <div className="text-center">
-          {receipt.logo_url && (
+          {opts.showLogo && receipt.logo_url && (
             <img
               src={receipt.logo_url}
               alt={receipt.brand_name}
@@ -84,7 +97,11 @@ export function ReceiptPreviewModal({
           <p className="text-sm font-bold">{receipt.brand_name}</p>
           <p className="text-[10px]">{receipt.branch?.receipt_header || receipt.receipt_header}</p>
           <p>{receipt.branch?.name || receipt.branch_name}</p>
+          {(receipt.branch?.address || receipt.branch_address) && (
+            <p className="text-[10px]">{receipt.branch?.address || receipt.branch_address}</p>
+          )}
           <p className="text-[10px]">{receipt.branch?.city || receipt.branch_city}</p>
+          {receipt.branch?.phone && <p className="text-[10px]">Tel: {receipt.branch.phone}</p>}
         </div>
 
         <div className="my-2 border-t border-dashed border-slate-400" />
@@ -97,10 +114,12 @@ export function ReceiptPreviewModal({
             <span>Tgl</span>
             <span>{receipt.created_at}</span>
           </div>
-          <div className="flex justify-between">
-            <span>Kasir</span>
-            <span>{receipt.cashier}</span>
-          </div>
+          {opts.showCashier && (
+            <div className="flex justify-between">
+              <span>Kasir</span>
+              <span>{receipt.cashier}</span>
+            </div>
+          )}
           {receipt.customer_name && (
             <div className="flex justify-between">
               <span>Nama</span>
@@ -135,7 +154,7 @@ export function ReceiptPreviewModal({
                   {a.price > 0 && <span>+{formatRupiah(a.price * a.quantity)}</span>}
                 </div>
               ))}
-              {item.notes && <p className="pl-2 text-[10px]">Catatan: {item.notes}</p>}
+              {opts.showNotes && item.notes && <p className="pl-2 text-[10px]">Catatan: {item.notes}</p>}
               <div className="flex justify-between pl-2 tabular-nums">
                 <span>
                   {item.quantity}x {formatRupiah(item.price)}
@@ -193,16 +212,18 @@ export function ReceiptPreviewModal({
         ) : (
           <div className="flex justify-between font-bold">
             <span>Status</span>
-            <span>{receipt.payment_status === 'Paid' ? 'LUNAS (QRIS)' : 'MENUNGGU BAYAR'}</span>
+            <span>{formatQrisReceiptStatus(receipt.payment_status)}</span>
           </div>
         )}
 
         <div className="mt-3 border-t border-dotted border-slate-400 pt-2 text-center text-[10px]">
           <p>{receipt.branch?.receipt_footer || receipt.receipt_footer}</p>
-          <p>
-            IG &amp; TikTok:{' '}
-            {receipt.branch?.receipt_instagram || receipt.receipt_instagram || '@glaezeburger'}
-          </p>
+          {opts.showSocial && (
+            <p>
+              IG &amp; TikTok:{' '}
+              {receipt.branch?.receipt_instagram || receipt.receipt_instagram || '@glaezeburger'}
+            </p>
+          )}
         </div>
       </div>
     </Modal>

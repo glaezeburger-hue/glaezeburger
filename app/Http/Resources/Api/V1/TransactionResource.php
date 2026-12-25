@@ -46,6 +46,7 @@ class TransactionResource extends JsonResource
             'order_status' => $this->order_status,
             'completed_at' => $this->completed_at?->copy()->setTimezone($tz)->toIso8601String(),
             'voided_at' => $this->voided_at?->copy()->setTimezone($tz)->toIso8601String(),
+            'voided_by_name' => $this->whenLoaded('voidedBy', fn () => $this->voidedBy?->name),
             'void_reason' => $this->void_reason,
             'is_imported' => (bool) $this->is_imported,
             'cash_register_id' => $this->cash_register_id ? (int) $this->cash_register_id : null,

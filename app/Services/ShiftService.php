@@ -11,8 +11,10 @@ use RuntimeException;
 
 class ShiftService
 {
-    public function __construct(private readonly AuditLogService $audit)
-    {
+    public function __construct(
+        private readonly AuditLogService $audit,
+        private readonly ?SettingService $settings = null,
+    ) {
     }
 
     /**
@@ -81,8 +83,15 @@ class ShiftService
             $expectedRounded = round($summary['expected_balance']);
             $difference = $closingRounded - $expectedRounded;
 
-            if ($difference != 0 && trim((string) $notes) === '') {
-                throw new RuntimeException('Catatan wajib diisi ketika terdapat selisih kas.');
+            $settingsService = $this->settings ?? app(SettingService::class);
+            $tolerance = max(0.0, (float) $settingsService->get('shift_diff_tolerance', 0, $branchId));
+            if (abs($difference) > $tolerance && trim((string) $notes) === '') {
+                $tolFormatted = number_format($tolerance, 0, ',', '.');
+                throw new RuntimeException(
+                    $tolerance > 0
+                        ? "Catatan wajib diisi ketika selisih kas melebihi toleransi (Rp {$tolFormatted})."
+                        : 'Catatan wajib diisi ketika terdapat selisih kas.'
+                );
             }
 
             $old = $shift->only(['status', 'closing_balance', 'expected_balance', 'difference']);

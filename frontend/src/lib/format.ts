@@ -119,3 +119,38 @@ export function translatePaymentStatus(status: string): string {
       return status;
   }
 }
+
+export function normalizeStockStatus(
+  status: string | null | undefined,
+  stock?: number,
+  threshold?: number
+): 'out_of_stock' | 'low_stock' | 'in_stock' {
+  const normalized = String(status ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_');
+
+  if (normalized === 'out_of_stock' || (typeof stock === 'number' && stock <= 0)) {
+    return 'out_of_stock';
+  }
+  if (
+    normalized === 'low_stock' ||
+    (typeof stock === 'number' && typeof threshold === 'number' && stock <= threshold)
+  ) {
+    return 'low_stock';
+  }
+  return 'in_stock';
+}
+
+export function formatQrisReceiptStatus(status: string | null | undefined): string {
+  switch (status) {
+    case 'Paid':
+      return 'LUNAS (QRIS)';
+    case 'Voided':
+      return 'DIBATALKAN (VOID)';
+    case 'Expired':
+      return 'KEDALUWARSA';
+    default:
+      return 'MENUNGGU BAYAR';
+  }
+}

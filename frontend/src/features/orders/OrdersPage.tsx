@@ -119,8 +119,8 @@ export function OrdersPage() {
         </div>
 
         {/* Filters */}
-        <div className="grid grid-cols-1 gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="relative lg:col-span-2">
+        <div className="grid grid-cols-1 gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="relative min-w-0 sm:col-span-2 lg:col-span-4">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
             <input
               type="search"
@@ -130,7 +130,7 @@ export function OrdersPage() {
                 setPage(1);
               }}
               placeholder="No. invoice atau nama pelanggan..."
-              className="min-h-[40px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -140,7 +140,7 @@ export function OrdersPage() {
               setPaymentMethod(e.target.value);
               setPage(1);
             }}
-            className="min-h-[40px] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A]"
+            className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A] lg:col-span-2"
           >
             <option value="">Semua Metode</option>
             <option value="Cash">Cash</option>
@@ -153,15 +153,16 @@ export function OrdersPage() {
               setPaymentStatus(e.target.value);
               setPage(1);
             }}
-            className="min-h-[40px] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A]"
+            className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A] lg:col-span-2"
           >
             <option value="">Semua Status</option>
             <option value="Paid">Lunas</option>
             <option value="Pending">Menunggu Bayar</option>
             <option value="Voided">Dibatalkan (Void)</option>
+            <option value="Expired">Kedaluwarsa (QRIS)</option>
           </select>
 
-          <div className="flex gap-1.5">
+          <div className="grid min-w-0 grid-cols-2 gap-2 sm:col-span-2 lg:col-span-4">
             <input
               type="date"
               value={dateFrom}
@@ -169,7 +170,7 @@ export function OrdersPage() {
                 setDateFrom(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[40px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[11px]"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
               title="Dari tanggal"
             />
             <input
@@ -179,7 +180,7 @@ export function OrdersPage() {
                 setDateTo(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[40px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[11px]"
+              className="min-h-[42px] w-full min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs focus:border-[#0A56C8] focus:bg-white focus:outline-none"
               title="Sampai tanggal"
             />
           </div>
@@ -210,45 +211,64 @@ export function OrdersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
-                  {txQuery.data.data.map((tx) => (
-                    <tr key={tx.id} className="hover:bg-[#F8FAFC]">
-                      <td className="px-4 py-3 font-semibold text-[#0F172A]">{tx.invoice_number}</td>
-                      <td className="px-4 py-3 text-[#64748B]">{formatDateTime(tx.created_at)}</td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-[#0F172A]">{tx.customer_name || '-'}</p>
-                        <p className="text-[11px] text-[#64748B]">{translateChannel(tx.order_channel)}</p>
-                      </td>
-                      <td className="px-4 py-3 font-medium text-[#334155]">{tx.payment_method}</td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          variant={
-                            tx.payment_status === 'Paid'
-                              ? 'success'
-                              : tx.payment_status === 'Pending'
-                              ? 'warning'
-                              : 'danger'
-                          }
+                  {txQuery.data.data.map((tx) => {
+                    const isVoided = tx.payment_status === 'Voided';
+                    return (
+                      <tr
+                        key={tx.id}
+                        className={isVoided ? 'bg-red-50/35 hover:bg-red-50/60' : 'hover:bg-[#F8FAFC]'}
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-[#0F172A]">{tx.invoice_number}</span>
+                            {tx.is_imported && (
+                              <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                Import
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-[#64748B]">{formatDateTime(tx.created_at)}</td>
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-[#0F172A]">{tx.customer_name || '-'}</p>
+                          <p className="text-[11px] text-[#64748B]">{translateChannel(tx.order_channel)}</p>
+                        </td>
+                        <td className="px-4 py-3 font-medium text-[#334155]">{tx.payment_method}</td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            variant={
+                              tx.payment_status === 'Paid'
+                                ? 'success'
+                                : tx.payment_status === 'Pending'
+                                ? 'warning'
+                                : 'danger'
+                            }
+                          >
+                            {translatePaymentStatus(tx.payment_status)}
+                          </Badge>
+                        </td>
+                        <td
+                          className={`px-4 py-3 text-right font-bold ${
+                            isVoided ? 'text-[#94A3B8] line-through' : 'text-[#0F172A]'
+                          }`}
                         >
-                          {translatePaymentStatus(tx.payment_status)}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-[#0F172A]">
-                        {formatRupiah(tx.total_amount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button variant="outline" size="sm" onClick={() => setSelectedTx(tx)}>
-                            <Eye className="h-3.5 w-3.5" />
-                            Detail
-                          </Button>
-                          <Button variant="secondary" size="sm" onClick={() => handleOpenReceipt(tx.id)}>
-                            <Printer className="h-3.5 w-3.5" />
-                            Struk
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                          {formatRupiah(tx.total_amount)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button variant="outline" size="sm" onClick={() => setSelectedTx(tx)}>
+                              <Eye className="h-3.5 w-3.5" />
+                              Detail
+                            </Button>
+                            <Button variant="secondary" size="sm" onClick={() => handleOpenReceipt(tx.id)}>
+                              <Printer className="h-3.5 w-3.5" />
+                              Struk
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -267,25 +287,38 @@ export function OrdersPage() {
         size="sm"
         footer={
           selectedTx && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button variant="outline" onClick={() => handleOpenReceipt(selectedTx.id)}>
-                <Printer className="h-4 w-4" />
-                Cetak Struk
-              </Button>
-              <div className="flex items-center gap-2">
-                {selectedTx.payment_status === 'Pending' && (
-                  <Button
-                    variant="primary"
-                    loading={actionLoading}
-                    onClick={() => handleConfirmPayment(selectedTx)}
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Konfirmasi Lunas
-                  </Button>
-                )}
+            <div className="flex flex-col gap-2.5">
+              {selectedTx.payment_status === 'Pending' && (
+                <Button
+                  size="lg"
+                  variant="primary"
+                  className="w-full"
+                  loading={actionLoading}
+                  onClick={() => handleConfirmPayment(selectedTx)}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Konfirmasi Lunas
+                </Button>
+              )}
+              <div
+                className={
+                  canVoid && selectedTx.payment_status !== 'Voided'
+                    ? 'grid grid-cols-2 gap-2.5'
+                    : 'flex'
+                }
+              >
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => handleOpenReceipt(selectedTx.id)}
+                >
+                  <Printer className="h-4 w-4" />
+                  Cetak Struk
+                </Button>
                 {canVoid && selectedTx.payment_status !== 'Voided' && (
                   <Button
                     variant="danger"
+                    className="w-full"
                     disabled={actionLoading}
                     onClick={() => setVoidTarget(selectedTx)}
                   >
@@ -312,14 +345,26 @@ export function OrdersPage() {
               >
                 {translatePaymentStatus(selectedTx.payment_status)}
               </Badge>
-              <span className="text-xs font-medium text-[#64748B]">
-                {selectedTx.payment_method} • {translateChannel(selectedTx.order_channel)}
-              </span>
+                <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#64748B]">
+                  {selectedTx.payment_method} • {translateChannel(selectedTx.order_channel)}
+                  {selectedTx.is_imported && (
+                    <Badge variant="warning">Import</Badge>
+                  )}
+                </span>
             </div>
 
-            {selectedTx.void_reason && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
-                <span className="font-semibold">Alasan Void:</span> {selectedTx.void_reason}
+            {(selectedTx.payment_status === 'Voided' || selectedTx.void_reason) && (
+              <div className="space-y-1 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                <p>
+                  <span className="font-semibold">Alasan Void:</span>{' '}
+                  {selectedTx.void_reason || '-'}
+                </p>
+                {(selectedTx.voided_by_name || selectedTx.voided_at) && (
+                  <p className="text-[11px] text-red-600 tabular-nums">
+                    {selectedTx.voided_by_name ? `Dibatalkan oleh ${selectedTx.voided_by_name}` : 'Dibatalkan'}
+                    {selectedTx.voided_at ? ` • ${formatDateTime(selectedTx.voided_at)}` : ''}
+                  </p>
+                )}
               </div>
             )}
 

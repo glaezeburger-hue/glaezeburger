@@ -1,16 +1,20 @@
 import { apiRequest, apiRequestWithEtag } from './client';
 import type {
+  Addon,
   ApiMetaPagination,
   AppSettings,
   AuditLog,
   Branch,
+  Category,
   CheckoutPayload,
   DashboardSummary,
   Expense,
+  ExpenseCategory,
   FinanceOverview,
   KdsOrder,
   PosBootstrapPayload,
   PosStockPayload,
+  Product,
   ProfitLossReport,
   QrisCharge,
   RawMaterial,
@@ -20,6 +24,7 @@ import type {
   StockMovement,
   Transaction,
   User,
+  VariationGroup,
   Voucher,
   Wastage,
 } from '@/types/api';
@@ -65,6 +70,35 @@ export const authApi = {
 
   updateSettings: (payload: Partial<AppSettings> & { scope?: 'global' | 'branch' }) =>
     apiRequest<AppSettings>('/settings', { method: 'PUT', body: payload }),
+
+  uploadLogo: (file: File, scope: 'global' | 'branch') => {
+    const fd = new FormData();
+    fd.append('logo', file);
+    fd.append('scope', scope);
+    return apiRequest<{ logo_url: string }>('/settings/logo', { method: 'POST', body: fd });
+  },
+
+  validateQris: (payload: string) =>
+    apiRequest<{ valid: boolean; merchant_name: string | null; merchant_city: string | null }>(
+      '/settings/validate-qris',
+      { method: 'POST', body: { payload } }
+    ),
+
+  updateBranchReceipt: (payload: {
+    address?: string;
+    city?: string;
+    phone?: string;
+    receipt_header?: string;
+    receipt_footer?: string;
+    receipt_instagram?: string;
+    receipt_tiktok?: string;
+  }) => apiRequest<Branch>('/settings/branch-receipt', { method: 'PUT', body: payload }),
+
+  changePassword: (payload: {
+    current_password: string;
+    password: string;
+    password_confirmation: string;
+  }) => apiRequest<null>('/auth/change-password', { method: 'POST', body: payload }),
 };
 
 export const posApi = {
@@ -132,6 +166,28 @@ export const transactionsApi = {
       method: 'POST',
       body: { reason },
     }),
+
+  importHistorical: (payload: {
+    idempotency_key?: string;
+    transaction_date: string;
+    transaction_time?: string | null;
+    customer_name?: string | null;
+    payment_method: 'Cash' | 'QRIS';
+    order_channel: string;
+    platform_commission_amount?: number;
+    deduct_stock?: boolean;
+    apply_tax: boolean;
+    discount_type?: 'percentage' | 'nominal' | null;
+    discount_value?: number | null;
+    cart: Array<{
+      id: number;
+      quantity: number;
+      custom_price?: number | null;
+      notes?: string | null;
+      variations?: Record<string, { selected: number[] }>;
+      addons?: Array<{ id: number; quantity: number }>;
+    }>;
+  }) => apiRequest<Transaction>('/transactions/import', { method: 'POST', body: payload }),
 };
 
 export const kdsApi = {
@@ -176,6 +232,103 @@ export const shiftApi = {
 };
 
 export const catalogApi = {
+  products: (params: {
+    page?: number;
+    per_page?: number;
+    search?: string;
+    category_id?: number | string;
+    is_active?: boolean | string;
+  }) =>
+    apiRequest<Product[]>(`/products${buildQuery(params)}`) as Promise<{
+      success: boolean;
+      message: string;
+      data: Product[];
+      meta: ApiMetaPagination;
+      errors: Record<string, string[]> | null;
+    }>,
+
+  categories: () => apiRequest<Category[]>('/categories'),
+
+  storeProduct: (formData: FormData) =>
+    apiRequest<Product>('/products', { method: 'POST', body: formData }),
+
+  updateProduct: (id: number, formData: FormData) =>
+    apiRequest<Product>(`/products/${id}`, { method: 'POST', body: formData }),
+
+  toggleProductActive: (id: number) =>
+    apiRequest<{ id: number; is_active: boolean }>(`/products/${id}/toggle-active`, {
+      method: 'PATCH',
+    }),
+
+  duplicateProduct: (id: number, targetBranchId: number) =>
+    apiRequest<{ id: number }>(`/products/${id}/duplicate`, {
+      method: 'POST',
+      body: { target_branch_id: targetBranchId },
+    }),
+
+  deleteProduct: (id: number) => apiRequest<null>(`/products/${id}`, { method: 'DELETE' }),
+
+  variations: (params?: { search?: string; type?: string }) =>
+    apiRequest<VariationGroup[]>(`/variations${buildQuery(params ?? {})}`),
+
+  storeVariation: (payload: {
+    name: string;
+    type: 'single' | 'multiple';
+    is_required: boolean;
+    options: Array<{
+      name: string;
+      short_name?: string;
+      price_modifier?: number;
+      cost_modifier?: number;
+      is_default?: boolean;
+      excluded_ingredients?: number[];
+    }>;
+  }) => apiRequest<{ id: number }>('/variations', { method: 'POST', body: payload }),
+
+  updateVariation: (
+    id: number,
+    payload: {
+      name: string;
+      type: 'single' | 'multiple';
+      is_required: boolean;
+      options: Array<{
+        id?: number;
+        name: string;
+        short_name?: string;
+        price_modifier?: number;
+        cost_modifier?: number;
+        is_default?: boolean;
+        excluded_ingredients?: number[];
+      }>;
+    }
+  ) => apiRequest<{ id: number }>(`/variations/${id}`, { method: 'PUT', body: payload }),
+
+  deleteVariation: (id: number) => apiRequest<null>(`/variations/${id}`, { method: 'DELETE' }),
+
+  addons: (params?: { search?: string }) =>
+    apiRequest<Addon[]>(`/addons${buildQuery(params ?? {})}`),
+
+  storeAddon: (payload: {
+    name: string;
+    selling_price: number;
+    is_active: boolean;
+    ingredients: Array<{ id: number; quantity: number }>;
+  }) => apiRequest<{ id: number }>('/addons', { method: 'POST', body: payload }),
+
+  updateAddon: (
+    id: number,
+    payload: {
+      name: string;
+      selling_price: number;
+      is_active: boolean;
+      ingredients: Array<{ id: number; quantity: number }>;
+    }
+  ) => apiRequest<{ id: number }>(`/addons/${id}`, { method: 'PUT', body: payload }),
+
+  deleteAddon: (id: number) => apiRequest<null>(`/addons/${id}`, { method: 'DELETE' }),
+
+  syncAddonCosts: () => apiRequest<null>('/addons/sync-costs', { method: 'POST' }),
+
   rawMaterials: (params: { page?: number; per_page?: number; search?: string; low_stock_only?: boolean }) =>
     apiRequest<RawMaterial[]>(`/raw-materials${buildQuery(params)}`) as Promise<{
       success: boolean;
@@ -184,6 +337,29 @@ export const catalogApi = {
       meta: ApiMetaPagination;
       errors: Record<string, string[]> | null;
     }>,
+
+  storeRawMaterial: (payload: {
+    name: string;
+    sku: string;
+    unit: string;
+    stock: number;
+    low_stock_threshold: number;
+    cost_per_unit: number;
+  }) => apiRequest<RawMaterial>('/raw-materials', { method: 'POST', body: payload }),
+
+  updateRawMaterial: (
+    id: number,
+    payload: {
+      name: string;
+      sku: string;
+      unit: string;
+      stock: number;
+      low_stock_threshold: number;
+      cost_per_unit: number;
+    }
+  ) => apiRequest<RawMaterial>(`/raw-materials/${id}`, { method: 'PUT', body: payload }),
+
+  deleteRawMaterial: (id: number) => apiRequest<null>(`/raw-materials/${id}`, { method: 'DELETE' }),
 
   stockMovements: (params: {
     page?: number;
@@ -250,7 +426,18 @@ export const financeApi = {
   profitLoss: (params: { period?: string; date_from?: string; date_to?: string }) =>
     apiRequest<ProfitLossReport>(`/finance/profit-loss${buildQuery(params)}`),
 
-  expenses: (params: { page?: number; per_page?: number; date_from?: string; date_to?: string }) =>
+  expenseCategories: () => apiRequest<ExpenseCategory[]>('/expense-categories'),
+
+  storeExpenseCategory: (payload: { name: string; icon?: string; is_restock: boolean }) =>
+    apiRequest<ExpenseCategory>('/expense-categories', { method: 'POST', body: payload }),
+
+  expenses: (params: {
+    page?: number;
+    per_page?: number;
+    category_id?: number | string;
+    date_from?: string;
+    date_to?: string;
+  }) =>
     apiRequest<Expense[]>(`/expenses${buildQuery(params)}`) as Promise<{
       success: boolean;
       message: string;
@@ -258,6 +445,12 @@ export const financeApi = {
       meta: ApiMetaPagination;
       errors: Record<string, string[]> | null;
     }>,
+
+  storeExpense: (body: FormData | Record<string, unknown>) =>
+    apiRequest<Expense>('/expenses', { method: 'POST', body }),
+
+  updateExpense: (id: number, body: FormData | Record<string, unknown>) =>
+    apiRequest<Expense>(`/expenses/${id}`, { method: 'POST', body }),
 
   deleteExpense: (id: number) => apiRequest<null>(`/expenses/${id}`, { method: 'DELETE' }),
 
@@ -270,7 +463,28 @@ export const financeApi = {
       errors: Record<string, string[]> | null;
     }>,
 
-  auditLogs: (params: { page?: number; per_page?: number; action?: string; date_from?: string; date_to?: string }) =>
+  storeWastage: (payload: {
+    raw_material_id: number;
+    quantity: number;
+    reason: 'expired' | 'damaged' | 'spillage' | 'other';
+    description?: string;
+    wastage_date: string;
+  }) =>
+    apiRequest<{ id: number; unit_cost: number }>('/wastages', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  deleteWastage: (id: number) => apiRequest<null>(`/wastages/${id}`, { method: 'DELETE' }),
+
+  auditLogs: (params: {
+    page?: number;
+    per_page?: number;
+    action?: string;
+    search?: string;
+    date_from?: string;
+    date_to?: string;
+  }) =>
     apiRequest<AuditLog[]>(`/audit-logs${buildQuery(params)}`) as Promise<{
       success: boolean;
       message: string;
@@ -278,4 +492,59 @@ export const financeApi = {
       meta: ApiMetaPagination;
       errors: Record<string, string[]> | null;
     }>,
+};
+
+export const adminApi = {
+  users: (params: {
+    page?: number;
+    per_page?: number;
+    search?: string;
+    role?: string;
+    status?: string;
+    branch_id?: number | string;
+  }) =>
+    apiRequest<User[]>(`/users${buildQuery(params)}`) as Promise<{
+      success: boolean;
+      message: string;
+      data: User[];
+      meta: ApiMetaPagination;
+      errors: Record<string, string[]> | null;
+    }>,
+
+  storeUser: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: string;
+    branch_id: number;
+  }) => apiRequest<User>('/users', { method: 'POST', body: payload }),
+
+  updateUser: (
+    id: number,
+    payload: {
+      name: string;
+      email: string;
+      password?: string;
+      role: string;
+      branch_id: number;
+      status: boolean;
+    }
+  ) => apiRequest<User>(`/users/${id}`, { method: 'PUT', body: payload }),
+
+  deleteUser: (id: number) => apiRequest<null>(`/users/${id}`, { method: 'DELETE' }),
+
+  branches: () => apiRequest<Branch[]>('/branches'),
+
+  storeBranch: (payload: Partial<Branch> & { name: string; code: string }) =>
+    apiRequest<Branch>('/branches', { method: 'POST', body: payload }),
+
+  updateBranch: (id: number, payload: Partial<Branch> & { name: string; code: string }) =>
+    apiRequest<Branch>(`/branches/${id}`, { method: 'PUT', body: payload }),
+
+  toggleBranch: (id: number) =>
+    apiRequest<{ id: number; is_active: boolean }>(`/branches/${id}/toggle`, {
+      method: 'PATCH',
+    }),
+
+  deleteBranch: (id: number) => apiRequest<null>(`/branches/${id}`, { method: 'DELETE' }),
 };

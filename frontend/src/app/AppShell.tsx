@@ -5,17 +5,20 @@ import {
   BarChart3,
   ChefHat,
   Clock,
+  Layers,
   LogOut,
   Menu,
-  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Printer,
+  Receipt,
   ReceiptText,
   Settings,
   ShoppingBag,
+  SlidersHorizontal,
   Store,
   TicketPercent,
+  Users,
   Wallet,
   Wifi,
   WifiOff,
@@ -32,19 +35,26 @@ interface NavItem {
   to: string;
   label: string;
   icon: typeof ShoppingBag;
+  group: 'Operasional' | 'Manajemen' | 'Sistem';
   ownerOnly?: boolean;
+  superOwnerOnly?: boolean;
   mobilePrimary?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/pos', label: 'Kasir', icon: ShoppingBag, mobilePrimary: true },
-  { to: '/kds', label: 'Layar Dapur', icon: ChefHat, mobilePrimary: true },
-  { to: '/orders', label: 'Riwayat Pesanan', icon: ReceiptText, mobilePrimary: true },
-  { to: '/shift', label: 'Shift Kasir', icon: Wallet, mobilePrimary: true },
-  { to: '/inventory', label: 'Bahan Baku', icon: Package },
-  { to: '/reports', label: 'Laporan Keuangan', icon: BarChart3, ownerOnly: true, mobilePrimary: true },
-  { to: '/vouchers', label: 'Voucher', icon: TicketPercent },
-  { to: '/settings', label: 'Pengaturan', icon: Settings },
+  { to: '/pos', label: 'Kasir', icon: ShoppingBag, group: 'Operasional', mobilePrimary: true },
+  { to: '/kds', label: 'Layar Dapur', icon: ChefHat, group: 'Operasional', mobilePrimary: true },
+  { to: '/orders', label: 'Riwayat Pesanan', icon: ReceiptText, group: 'Operasional', mobilePrimary: true },
+  { to: '/shift', label: 'Shift Kasir', icon: Wallet, group: 'Operasional', mobilePrimary: true },
+  { to: '/vouchers', label: 'Voucher', icon: TicketPercent, group: 'Operasional' },
+
+  { to: '/products', label: 'Produk & Stok', icon: Layers, group: 'Manajemen', ownerOnly: true },
+  { to: '/variations', label: 'Variasi & Add-ons', icon: SlidersHorizontal, group: 'Manajemen', ownerOnly: true },
+  { to: '/expenses', label: 'Pengeluaran & Wastage', icon: Receipt, group: 'Manajemen', ownerOnly: true },
+  { to: '/reports', label: 'Laporan Keuangan', icon: BarChart3, group: 'Manajemen', ownerOnly: true, mobilePrimary: true },
+  { to: '/users', label: 'Akun & Cabang', icon: Users, group: 'Manajemen', ownerOnly: true },
+
+  { to: '/settings', label: 'Pengaturan', icon: Settings, group: 'Sistem' },
 ];
 
 export function AppShell() {
@@ -97,9 +107,19 @@ export function AppShell() {
   }, []);
 
   const canSeeOwner = isOwnerRole(user);
-  const canSwitchBranch = isSuperOwnerRole(user) && availableBranches.length > 0;
-  const visibleItems = NAV_ITEMS.filter((item) => !item.ownerOnly || canSeeOwner);
+  const canSeeSuperOwner = isSuperOwnerRole(user);
+  const canSwitchBranch = canSeeSuperOwner && availableBranches.length > 0;
+  const visibleItems = NAV_ITEMS.filter(
+    (item) =>
+      (!item.ownerOnly || canSeeOwner) &&
+      (!item.superOwnerOnly || canSeeSuperOwner)
+  ).map((item) =>
+    item.to === '/users' && !canSeeSuperOwner
+      ? { ...item, label: 'Kelola Akun' }
+      : item
+  );
   const mobilePrimaryItems = visibleItems.filter((item) => item.mobilePrimary).slice(0, 5);
+  const navGroups: Array<'Operasional' | 'Manajemen' | 'Sistem'> = ['Operasional', 'Manajemen', 'Sistem'];
 
   const handleLogout = async () => {
     try {
@@ -191,15 +211,16 @@ export function AppShell() {
         >
           {!sidebarCollapsed && (
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0A56C8] text-white font-bold text-sm">
-                G
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0A56C8] p-0.5">
+                <img
+                  src="/spa/brand/glaeze-logo-mark.png"
+                  alt="Glaeze Burger"
+                  className="h-full w-full object-contain"
+                />
               </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold tracking-tight text-[#0F172A]">
-                  GLÆZE Burger
-                </p>
-                <p className="truncate text-[11px] font-medium text-[#64748B]">POS v2</p>
-              </div>
+              <p className="truncate text-sm font-bold tracking-tight text-[#0F172A]">
+                Glaeze Burger
+              </p>
             </div>
           )}
           <button
@@ -217,31 +238,44 @@ export function AppShell() {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto overscroll-contain py-3 space-y-1 scrollbar-thin">
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
+        <nav className="flex-1 overflow-y-auto overscroll-contain py-3 space-y-4 scrollbar-thin">
+          {navGroups.map((groupName) => {
+            const groupItems = visibleItems.filter((i) => i.group === groupName);
+            if (!groupItems.length) return null;
             return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                title={sidebarCollapsed ? item.label : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    'relative flex min-h-[44px] items-center transition-colors duration-150 text-sm',
-                    sidebarCollapsed ? 'justify-center mx-2 rounded-xl' : 'gap-3 pl-4 pr-3',
-                    isActive
-                      ? sidebarCollapsed
-                        ? 'bg-[#EFF6FF] text-[#0A56C8] font-semibold'
-                        : 'bg-gradient-to-r from-[#EFF6FF] to-[#DBEAFE]/65 text-[#0A56C8] font-semibold border-r-[3px] border-[#0A56C8]'
-                      : sidebarCollapsed
-                      ? 'text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] font-medium'
-                      : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] font-medium mx-2 rounded-xl'
-                  )
-                }
-              >
-                <Icon className="h-[19px] w-[19px] shrink-0" strokeWidth={1.9} />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-              </NavLink>
+              <div key={groupName} className="space-y-1">
+                {!sidebarCollapsed && (
+                  <p className="px-4 pb-1 text-[10px] font-bold uppercase tracking-widest text-[#94A3B8]">
+                    {groupName}
+                  </p>
+                )}
+                {groupItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={({ isActive }) =>
+                        cn(
+                          'relative flex min-h-[42px] items-center transition-colors duration-150 text-sm',
+                          sidebarCollapsed ? 'justify-center mx-2 rounded-xl' : 'gap-3 pl-4 pr-3',
+                          isActive
+                            ? sidebarCollapsed
+                              ? 'bg-[#EFF6FF] text-[#0A56C8] font-semibold'
+                              : 'bg-gradient-to-r from-[#EFF6FF] to-[#DBEAFE]/65 text-[#0A56C8] font-semibold border-r-[3px] border-[#0A56C8]'
+                            : sidebarCollapsed
+                            ? 'text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] font-medium'
+                            : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] font-medium mx-2 rounded-xl'
+                        )
+                      }
+                    >
+                      <Icon className="h-[19px] w-[19px] shrink-0" strokeWidth={1.9} />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </NavLink>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
@@ -317,15 +351,6 @@ export function AppShell() {
             )}
           </button>
 
-          {!sidebarCollapsed && (
-            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-              <p className="truncate text-xs font-semibold text-[#0F172A]">{user?.name}</p>
-              <p className="truncate text-[11px] text-[#64748B]">
-                {activeBranch?.name ?? 'Semua Cabang'}
-              </p>
-            </div>
-          )}
-
           <button
             type="button"
             onClick={handleLogout}
@@ -354,8 +379,12 @@ export function AppShell() {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0A56C8] text-xs font-bold text-white md:hidden">
-              G
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#0A56C8] p-0.5 md:hidden">
+              <img
+                src="/spa/brand/glaeze-logo-mark.png"
+                alt="Glaeze Burger"
+                className="h-full w-full object-contain"
+              />
             </div>
             <div className="min-w-0">
               {canSwitchBranch ? (
@@ -457,13 +486,14 @@ export function AppShell() {
           >
             <div className="flex h-16 items-center justify-between border-b border-[#E2E8F0] px-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0A56C8] text-sm font-bold text-white">
-                  G
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0A56C8] p-0.5">
+                  <img
+                    src="/spa/brand/glaeze-logo-mark.png"
+                    alt="Glaeze Burger"
+                    className="h-full w-full object-contain"
+                  />
                 </div>
-                <div>
-                  <p className="text-sm font-bold text-[#0F172A]">GLÆZE Burger</p>
-                  <p className="text-[11px] text-[#64748B]">{user?.name}</p>
-                </div>
+                <p className="text-sm font-bold text-[#0F172A]">Glaeze Burger</p>
               </div>
               <button
                 type="button"
@@ -474,26 +504,37 @@ export function AppShell() {
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-              {visibleItems.map((item) => {
-                const Icon = item.icon;
+            <nav className="flex-1 overflow-y-auto p-3 space-y-4">
+              {navGroups.map((groupName) => {
+                const groupItems = visibleItems.filter((i) => i.group === groupName);
+                if (!groupItems.length) return null;
                 return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium',
-                        isActive
-                          ? 'bg-[#EFF6FF] text-[#0A56C8] font-semibold'
-                          : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                      )
-                    }
-                  >
-                    <Icon className="h-5 w-5" />
-                    {item.label}
-                  </NavLink>
+                  <div key={groupName} className="space-y-1">
+                    <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-[#94A3B8]">
+                      {groupName}
+                    </p>
+                    {groupItems.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <NavLink
+                          key={item.to}
+                          to={item.to}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={({ isActive }) =>
+                            cn(
+                              'flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium',
+                              isActive
+                                ? 'bg-[#EFF6FF] text-[#0A56C8] font-semibold'
+                                : 'text-[#64748B] hover:bg-[#F1F5F9]'
+                            )
+                          }
+                        >
+                          <Icon className="h-5 w-5" />
+                          {item.label}
+                        </NavLink>
+                      );
+                    })}
+                  </div>
                 );
               })}
             </nav>

@@ -223,4 +223,72 @@ class CheckoutAndInventoryTest extends TestCase
         $this->assertSame(3, StockMovement::where('reference_type', Transaction::class)->where('reference_id', $tx->id)->where('type', 'void_restore')->count());
         $this->assertTrue(AuditLog::where('action', 'transaction.voided')->where('auditable_id', $tx->id)->exists());
     }
+
+    public function test_import_historical_supports_variations_addons_time_customer_and_optional_stock_deduction(): void
+    {
+        $checkout = app(CheckoutService::class);
+
+        // 1. Default deduct_stock=false preserves current inventory & saves variations/addons/time/customer
+        $bunBefore = (float) $this->bunB1->fresh()->stock;
+        $tx1 = $checkout->importHistorical([
+            'idempotency_key' => 'imp-key-001',
+            'transaction_date' => '2026-03-05',
+            'transaction_time' => '14:30',
+            'customer_name' => 'Budi Santoso',
+            'payment_method' => 'QRIS',
+            'order_channel' => 'gofood',
+            'platform_commission_amount' => 5000,
+            'deduct_stock' => false,
+            'cart' => [[
+                'id' => $this->burgerB1->id,
+                'quantity' => 2,
+                'variations' => [
+                    $this->spicyGroup->id => ['selected' => [$this->noSpicyOpt->id]],
+                    $this->cheeseGroup->id => ['selected' => [$this->noCheeseOpt->id]],
+                ],
+                'addons' => [
+                    ['id' => $this->extraCheeseAddon->id, 'quantity' => 1],
+                ],
+            ]],
+        ], $this->branch1->id, $this->ownerB1->id);
+
+        $this->assertTrue($tx1->is_imported);
+        $this->assertNull($tx1->cash_register_id);
+        $this->assertSame('Paid', $tx1->payment_status);
+        $this->assertSame('Sudah', $tx1->order_status);
+        $this->assertSame('Budi Santoso', $tx1->customer_name);
+        $this->assertSame('2026-03-05 14:30', $tx1->created_at->setTimezone('Asia/Jakarta')->format('Y-m-d H:i'));
+        $this->assertSame($bunBefore, (float) $this->bunB1->fresh()->stock);
+        $this->assertCount(2, $tx1->items->first()->variations);
+        $this->assertCount(1, $tx1->items->first()->addons);
+
+        // Idempotent replay returns exact same transaction ID
+        $replay = $checkout->importHistorical([
+            'idempotency_key' => 'imp-key-001',
+            'transaction_date' => '2026-03-05',
+            'payment_method' => 'QRIS',
+            'cart' => [['id' => $this->burgerB1->id, 'quantity' => 2]],
+        ], $this->branch1->id, $this->ownerB1->id);
+        $this->assertSame($tx1->id, $replay->id);
+
+        // 2. deduct_stock=true deducts raw materials and records import_sale ledger
+        $tx2 = $checkout->importHistorical([
+            'transaction_date' => '2026-03-06',
+            'payment_method' => 'Cash',
+            'deduct_stock' => true,
+            'cart' => [[
+                'id' => $this->burgerB1->id,
+                'quantity' => 1,
+                'custom_price' => 20000,
+                'variations' => [
+                    $this->spicyGroup->id => ['selected' => [$this->noSpicyOpt->id]],
+                    $this->cheeseGroup->id => ['selected' => [$this->noCheeseOpt->id]],
+                ],
+            ]],
+        ], $this->branch1->id, $this->ownerB1->id);
+
+        $this->assertSame(20000.0, (float) $tx2->total_amount);
+        $this->assertSame($bunBefore - 1.0, (float) $this->bunB1->fresh()->stock);
+        $this->assertTrue(StockMovement::where('reference_type', Transaction::class)->where('reference_id', $tx2->id)->where('type', 'import_sale')->exists());
+    }
 }

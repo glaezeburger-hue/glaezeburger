@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Wallet } from 'lucide-react';
-import { shiftApi } from '@/api/endpoints';
+import { authApi, shiftApi } from '@/api/endpoints';
 import { formatDateTime, formatRupiah } from '@/lib/format';
 import { useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -26,6 +26,7 @@ const movementSchema = z.object({
 export function ShiftPage() {
   const queryClient = useQueryClient();
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
+  const isOnline = useUiStore((s) => s.isOnline);
   const toast = useUiStore((s) => s.toast);
 
   const [historyPage, setHistoryPage] = useState(1);
@@ -69,6 +70,15 @@ export function ShiftPage() {
     queryKey: ['shift-history', numericBranchId, historyPage],
     queryFn: () => shiftApi.history(historyPage, 10),
   });
+
+  const settingsQuery = useQuery({
+    queryKey: ['settings', numericBranchId],
+    enabled: numericBranchId !== null && isOnline,
+    staleTime: 30_000,
+    queryFn: async () => (await authApi.getSettings()).data,
+  });
+
+  const diffTolerance = Math.max(0, Number(settingsQuery.data?.shift_diff_tolerance ?? 0));
 
   const activeShift = activeQuery.data ?? null;
   const summary = summaryQuery.data?.summary ?? null;
@@ -158,15 +168,22 @@ export function ShiftPage() {
   };
 
   const handleCloseClick = () => {
-    if (diff !== 0) {
+    if (Math.abs(diff) > diffTolerance) {
       if (!closingNotes.trim()) {
         toast({
           type: 'warning',
           title: 'Catatan wajib diisi',
-          message: 'Terdapat selisih kas. Jelaskan penyebabnya sebelum menutup shift.',
+          message:
+            diffTolerance > 0
+              ? `Selisih kas melebihi toleransi (${formatRupiah(diffTolerance)}). Jelaskan penyebabnya.`
+              : 'Terdapat selisih kas. Jelaskan penyebabnya sebelum menutup shift.',
         });
         return;
       }
+      setConfirmDiffClose(true);
+      return;
+    }
+    if (diff !== 0) {
       setConfirmDiffClose(true);
       return;
     }
@@ -193,7 +210,7 @@ export function ShiftPage() {
             <h1 className="text-lg font-semibold tracking-tight text-[#0F172A]">Shift Kasir</h1>
             <p className="text-xs text-[#64748B]">Kelola modal awal, kas masuk/keluar, dan penutupan shift cabang.</p>
           </div>
-          {activeShift ? (
+          {activeShift && (
             <div className="flex items-center gap-2">
               <Button variant="outline" onClick={() => setMovModal(true)}>
                 <ArrowDownCircle className="h-4 w-4 text-[#10B981]" />
@@ -210,11 +227,6 @@ export function ShiftPage() {
                 Tutup Shift
               </Button>
             </div>
-          ) : (
-            <Button onClick={() => setOpenModal(true)}>
-              <Unlock className="h-4 w-4" />
-              Buka Shift Baru
-            </Button>
           )}
         </div>
 
@@ -453,14 +465,22 @@ export function ShiftPage() {
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-[#334155]">
-              Catatan Penutupan {diff !== 0 && <span className="text-[#EF4444]">*</span>}
+              Catatan Penutupan{' '}
+              {Math.abs(diff) > diffTolerance && <span className="text-[#EF4444]">*</span>}
+              {diffTolerance > 0 && (
+                <span className="ml-1 font-normal text-[#64748B]">
+                  (Toleransi: {formatRupiah(diffTolerance)})
+                </span>
+              )}
             </label>
             <textarea
               rows={3}
               value={closingNotes}
               onChange={(e) => setClosingNotes(e.target.value)}
               placeholder={
-                diff !== 0 ? 'Wajib isi penyebab selisih kas...' : 'Catatan tambahan (opsional)...'
+                Math.abs(diff) > diffTolerance
+                  ? 'Wajib isi penyebab selisih kas...'
+                  : 'Catatan tambahan (opsional)...'
               }
               className="w-full rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-3 text-sm focus:border-[#0A56C8] focus:bg-white focus:outline-none"
             />
