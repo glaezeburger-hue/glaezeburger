@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Banknote, CheckCircle2, QrCode, WifiOff } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import type { PaymentMethod } from '@/types/api';
 import { cn, formatRupiah } from '@/lib/format';
 import { Modal } from '@/components/ui/Modal';
@@ -12,7 +13,6 @@ function getSmartCashSuggestions(total: number): number[] {
   if (total <= 0) return [];
   const candidates = new Set<number>();
 
-  // Step-rounded realistic combinations
   const steps = [5000, 10000, 20000, 50000, 100000];
   for (const step of steps) {
     const rounded = Math.ceil(total / step) * step;
@@ -23,7 +23,6 @@ function getSmartCashSuggestions(total: number): number[] {
     }
   }
 
-  // Common Indonesian bills if larger than total
   for (const bill of [50000, 100000, 150000, 200000]) {
     if (bill > total) candidates.add(bill);
   }
@@ -42,6 +41,7 @@ export function PaymentModal({
   cashReceived,
   isOnline,
   submitting,
+  staticQrisPayload,
   onPaymentMethodChange,
   onCashReceivedChange,
   onConfirmPay,
@@ -54,14 +54,24 @@ export function PaymentModal({
   cashReceived: number | null;
   isOnline: boolean;
   submitting: boolean;
+  staticQrisPayload?: string | null;
   onPaymentMethodChange: (method: PaymentMethod) => void;
   onCashReceivedChange: (amount: number | null) => void;
   onConfirmPay: () => void;
 }) {
   const suggestions = useMemo(() => getSmartCashSuggestions(total), [total]);
+  const hasCachedStaticQris = Boolean(staticQrisPayload && staticQrisPayload.trim().length >= 20);
+  const qrisDisabledOffline = !isOnline && !hasCachedStaticQris;
+
+  useEffect(() => {
+    if (open && qrisDisabledOffline && paymentMethod === 'QRIS') {
+      onPaymentMethodChange('Cash');
+    }
+  }, [open, qrisDisabledOffline, paymentMethod, onPaymentMethodChange]);
 
   const effectiveCash = cashReceived !== null && cashReceived > 0 ? cashReceived : total;
-  const isCashShort = paymentMethod === 'Cash' && cashReceived !== null && cashReceived > 0 && cashReceived < total;
+  const isCashShort =
+    paymentMethod === 'Cash' && cashReceived !== null && cashReceived > 0 && cashReceived < total;
   const changeAmount =
     paymentMethod === 'Cash' && effectiveCash >= total ? Math.round(effectiveCash - total) : 0;
 
@@ -79,7 +89,7 @@ export function PaymentModal({
             size="lg"
             variant="primary"
             className="w-full justify-between px-4 tabular-nums"
-            disabled={isCashShort}
+            disabled={isCashShort || (paymentMethod === 'QRIS' && qrisDisabledOffline)}
             loading={submitting}
             onClick={onConfirmPay}
           >
@@ -92,7 +102,9 @@ export function PaymentModal({
               {isCashShort
                 ? 'Uang Kurang'
                 : !isOnline
-                ? 'Simpan Offline'
+                ? paymentMethod === 'QRIS'
+                  ? 'Konfirmasi QRIS & Simpan Offline'
+                  : 'Simpan Offline & Struk'
                 : paymentMethod === 'QRIS'
                 ? 'Tampilkan QRIS'
                 : 'Selesaikan Pembayaran'}
@@ -107,7 +119,26 @@ export function PaymentModal({
         </div>
       }
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
+        {!isOnline && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <p className="leading-relaxed">
+              {hasCachedStaticQris ? (
+                <>
+                  <strong>Mode Offline:</strong> QRIS Dinamis membutuhkan internet. Gunakan{' '}
+                  <strong>Tunai (Cash)</strong> atau <strong>QRIS Statis</strong> (verifikasi manual).
+                </>
+              ) : (
+                <>
+                  <strong>Mode Offline:</strong> QRIS Dinamis membutuhkan koneksi internet.
+                  Silakan gunakan <strong>Tunai (Cash)</strong> — struk sementara tetap dicetak.
+                </>
+              )}
+            </p>
+          </div>
+        )}
+
         {/* Big Total Display */}
         <div className="rounded-2xl bg-[#F8FAFC] px-4 py-4 text-center">
           <p className="text-xs font-medium text-[#64748B]">Total Pembayaran</p>
@@ -134,16 +165,17 @@ export function PaymentModal({
 
           <button
             type="button"
+            disabled={qrisDisabledOffline}
             onClick={() => onPaymentMethodChange('QRIS')}
             className={cn(
-              'flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 text-xs font-bold transition-colors',
+              'flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
               paymentMethod === 'QRIS'
                 ? 'border-[#0A56C8] bg-[#EFF6FF] text-[#0A56C8]'
                 : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1]'
             )}
           >
             <QrCode className="h-5 w-5" />
-            QRIS Dinamis
+            {!isOnline && hasCachedStaticQris ? 'QRIS Statis' : 'QRIS Dinamis'}
           </button>
         </div>
 
@@ -220,9 +252,25 @@ export function PaymentModal({
               </span>
             </div>
           </div>
+        ) : !isOnline && hasCachedStaticQris ? (
+          <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-center">
+            <div className="mx-auto w-full max-w-[210px] rounded-xl border border-[#E2E8F0] bg-white p-2.5">
+              <QRCodeSVG
+                value={staticQrisPayload!}
+                size={190}
+                level="M"
+                style={{ width: '100%', maxWidth: '190px', height: 'auto' }}
+              />
+            </div>
+            <p className="text-xs leading-relaxed text-amber-800">
+              Pelanggan harus mengetik nominal <strong>{formatRupiah(total)}</strong> manual.
+              Verifikasi mutasi masuk di HP merchant sebelum menekan konfirmasi.
+            </p>
+          </div>
         ) : (
-          <div className="rounded-xl border border-blue-100 bg-[#EFF6FF] px-4 py-3 text-xs text-[#1E40AF] leading-relaxed">
-            QRIS dinamis sesuai nominal <strong>{formatRupiah(total)}</strong> akan dibuat otomatis setelah kamu menekan <strong>Tampilkan QRIS</strong>.
+          <div className="rounded-xl border border-blue-100 bg-[#EFF6FF] px-4 py-3 text-xs leading-relaxed text-[#1E40AF]">
+            QRIS dinamis sesuai nominal <strong>{formatRupiah(total)}</strong> akan dibuat otomatis
+            setelah kamu menekan <strong>Tampilkan QRIS</strong>.
           </div>
         )}
       </div>

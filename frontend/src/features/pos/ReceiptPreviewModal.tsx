@@ -105,11 +105,22 @@ export function ReceiptPreviewModal({
         </div>
 
         <div className="my-2 border-t border-dashed border-slate-400" />
-        <div className="space-y-0.5">
-          <div className="flex justify-between">
-            <span>No.</span>
-            <span>{receipt.invoice_number}</span>
+        {receipt.is_offline_temp && (
+          <div className="mb-2 rounded-lg border border-amber-400 bg-amber-50 px-2 py-1 text-center text-[10px] font-bold uppercase tracking-wide text-amber-800">
+            STRUK SEMENTARA • MENUNGGU SINKRON
           </div>
+        )}
+        <div className="space-y-0.5">
+          <div className="flex justify-between gap-2">
+            <span>No.</span>
+            <span className="text-right">{receipt.invoice_number}</span>
+          </div>
+          {receipt.local_invoice && receipt.server_invoice && (
+            <div className="flex justify-between gap-2 text-[10px] text-slate-600">
+              <span>Ref. Offline</span>
+              <span className="text-right">{receipt.local_invoice}</span>
+            </div>
+          )}
           <div className="flex justify-between">
             <span>Tgl</span>
             <span>{receipt.created_at}</span>

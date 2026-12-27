@@ -24,6 +24,7 @@ import {
   getImportItemUnitPrice,
   useImportCartStore,
 } from '@/stores/importCartStore';
+import { canIncrementCartItem, type StockReservationPool } from './stockEngine';
 
 const CHANNELS: Array<{ value: OrderChannel; label: string }> = [
   { value: 'takeaway', label: 'Takeaway' },
@@ -39,11 +40,13 @@ export function ImportCartPanel({
   submitting,
   onSubmitImport,
   onCloseDrawer,
+  stockPool,
 }: {
   products: Product[];
   submitting: boolean;
   onSubmitImport: () => void;
   onCloseDrawer?: () => void;
+  stockPool?: StockReservationPool;
 }) {
   const activeBranch = useAuthStore((s) => s.activeBranch);
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
@@ -290,7 +293,12 @@ export function ImportCartPanel({
             const totalQtyForProduct = stockInfo?.totalQty ?? item.quantity;
             const itemStockConflict =
               deductStock && (available <= 0 || totalQtyForProduct > available);
-            const plusBlocked = deductStock && totalQtyForProduct >= available;
+            const incCheck =
+              deductStock && stockPool
+                ? canIncrementCartItem(item, stockPool)
+                : { allowed: true, maxMore: 9999 };
+            const plusBlocked =
+              deductStock && (totalQtyForProduct >= available || !incCheck.allowed);
             const subDetails: string[] = [
               ...item.variations.map((v) => v.shortName || v.optionName),
               ...item.addons.map((a) => `${a.quantity > 1 ? `${a.quantity}x ` : ''}${a.name}`),

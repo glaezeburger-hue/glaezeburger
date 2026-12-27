@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, History, RefreshCw, ShoppingBag, Store, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { posApi, shiftApi, transactionsApi } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
-import { db } from '@/db/schema';
-import { cacheBootstrapData, enqueueOfflineOrder } from '@/db/sync';
+import { db, type OfflineOrderRecord } from '@/db/schema';
+import { cacheBootstrapData, enqueueOfflineOrder, scheduleNextBackoffSync } from '@/db/sync';
+import { reportNetworkFailure } from '@/lib/network';
 import { printerService } from '@/services/printer/bluetoothPrinter';
-import type { AppSettings, Category, Product, QrisCharge, ReceiptPayload, Transaction } from '@/types/api';
+import type { AppSettings, Category, CheckoutPayload, Product, QrisCharge, RawMaterial, ReceiptPayload, Transaction } from '@/types/api';
 import { cn, formatRupiah } from '@/lib/format';
 import { isOwnerRole, useAuthStore } from '@/stores/authStore';
 import { useCartStore } from '@/stores/cartStore';
@@ -22,6 +24,14 @@ import { VariationModal } from './VariationModal';
 import { PaymentModal } from './PaymentModal';
 import { QrisModal } from './QrisModal';
 import { ReceiptPreviewModal } from './ReceiptPreviewModal';
+import { StockInfoModal } from './StockInfoModal';
+import { buildLocalReceiptPayload, generateLocalOfflineInvoice } from './localReceipt';
+import {
+  buildStockReservationPool,
+  getProductStockSnapshot,
+  offlineOrdersToCartItems,
+  type ProductStockSnapshot,
+} from './stockEngine';
 
 export function PosPage() {
   const queryClient = useQueryClient();
@@ -35,9 +45,12 @@ export function PosPage() {
   };
 
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
+  const activeBranch = useAuthStore((s) => s.activeBranch);
   const items = useCartStore((s) => s.items);
   const paymentMethod = useCartStore((s) => s.paymentMethod);
   const cashReceived = useCartStore((s) => s.cashReceived);
+  const taxRate = useCartStore((s) => s.taxRate);
+  const syncCartBranch = useCartStore((s) => s.syncBranchContext);
   const addItem = useCartStore((s) => s.addItem);
   const updateQty = useCartStore((s) => s.updateQty);
   const setTaxRate = useCartStore((s) => s.setTaxRate);
@@ -51,6 +64,7 @@ export function PosPage() {
   const importItems = useImportCartStore((s) => s.items);
   const importDeductStock = useImportCartStore((s) => s.deductStock);
   const setImportDeductStock = useImportCartStore((s) => s.setDeductStock);
+  const syncImportBranch = useImportCartStore((s) => s.syncBranchContext);
   const setOrderChannel = useCartStore((s) => s.setOrderChannel);
   const addImportItem = useImportCartStore((s) => s.addItem);
   const updateImportQty = useImportCartStore((s) => s.updateQty);
@@ -67,6 +81,7 @@ export function PosPage() {
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
   const [variationProduct, setVariationProduct] = useState<Product | null>(null);
+  const [stockInfoProduct, setStockInfoProduct] = useState<Product | null>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -78,6 +93,37 @@ export function PosPage() {
   const [receipt, setReceipt] = useState<ReceiptPayload | null>(null);
 
   const numericBranchId = typeof activeBranchId === 'number' ? activeBranchId : null;
+
+  // Keep persisted cart drafts isolated per active branch
+  useEffect(() => {
+    syncCartBranch(numericBranchId);
+    syncImportBranch(numericBranchId);
+  }, [numericBranchId, syncCartBranch, syncImportBranch]);
+
+  // Live un-synced offline orders for active branch (reserves stock immediately!)
+  const activeOfflineOrders =
+    useLiveQuery<OfflineOrderRecord[]>(
+      () =>
+        numericBranchId === null
+          ? Promise.resolve<OfflineOrderRecord[]>([])
+          : db.offlineOrders
+              .where('branchId')
+              .equals(numericBranchId)
+              .filter((o) => o.status !== 'synced')
+              .toArray(),
+      [numericBranchId]
+    ) ?? [];
+
+  // Optional locally cached static QRIS payload (only if owner saved it on device)
+  const cachedStaticQris = useLiveQuery(
+    async () => {
+      if (numericBranchId === null) return null;
+      const entry = await db.meta.get(`bootstrap_branch_${numericBranchId}`);
+      const val = entry?.value as { settings?: Partial<AppSettings> } | undefined;
+      return val?.settings?.qris_static_payload ?? null;
+    },
+    [numericBranchId]
+  );
 
   // Live active shift check (shared queryKey with ShiftPage so opening/closing syncs immediately)
   const shiftQuery = useQuery({
@@ -104,9 +150,11 @@ export function PosPage() {
       if (!navigator.onLine) {
         const products = await db.products.where('branch_id').equals(numericBranchId!).toArray();
         const categories = await db.categories.toArray();
+        const rawMaterials = await db.rawMaterials.where('branch_id').equals(numericBranchId!).toArray();
         return {
           products,
           categories,
+          rawMaterials,
           pb1TaxRate: cachedMeta?.settings?.pb1_tax_rate ?? 10,
           settings: cachedMeta?.settings ?? null,
           fromCache: true,
@@ -117,10 +165,12 @@ export function PosPage() {
       if (result.notModified || !result.response) {
         const products = await db.products.where('branch_id').equals(numericBranchId!).toArray();
         const categories = await db.categories.toArray();
+        const rawMaterials = await db.rawMaterials.where('branch_id').equals(numericBranchId!).toArray();
         if (products.length > 0) {
           return {
             products,
             categories,
+            rawMaterials,
             pb1TaxRate: cachedMeta?.settings?.pb1_tax_rate ?? 10,
             settings: cachedMeta?.settings ?? null,
             fromCache: true,
@@ -133,6 +183,7 @@ export function PosPage() {
           return {
             products: fresh.response.data.products as Product[],
             categories: fresh.response.data.categories as Category[],
+            rawMaterials: (fresh.response.data.raw_materials ?? []) as RawMaterial[],
             pb1TaxRate: fresh.response.data.settings.pb1_tax_rate ?? 10,
             settings: fresh.response.data.settings as AppSettings,
             fromCache: false,
@@ -141,6 +192,7 @@ export function PosPage() {
         return {
           products,
           categories,
+          rawMaterials,
           pb1TaxRate: cachedMeta?.settings?.pb1_tax_rate ?? 10,
           settings: cachedMeta?.settings ?? null,
           fromCache: true,
@@ -152,6 +204,7 @@ export function PosPage() {
       return {
         products: payload.products as Product[],
         categories: payload.categories as Category[],
+        rawMaterials: (payload.raw_materials ?? []) as RawMaterial[],
         pb1TaxRate: payload.settings.pb1_tax_rate ?? 10,
         settings: payload.settings as AppSettings,
         fromCache: false,
@@ -181,6 +234,7 @@ export function PosPage() {
 
   const products = bootstrapQuery.data?.products ?? [];
   const categories = bootstrapQuery.data?.categories ?? [];
+  const rawMaterials = bootstrapQuery.data?.rawMaterials ?? [];
 
   const cartQtyByProduct = useMemo(() => {
     const map: Record<number, number> = {};
@@ -191,11 +245,45 @@ export function PosPage() {
     return map;
   }, [isImportMode, importItems, items]);
 
+  const stockTrackingEnabled = !isImportMode || importDeductStock;
+
+  const offlineReservedItems = useMemo(
+    () =>
+      stockTrackingEnabled
+        ? offlineOrdersToCartItems(activeOfflineOrders, numericBranchId, products)
+        : [],
+    [stockTrackingEnabled, activeOfflineOrders, numericBranchId, products]
+  );
+
+  const stockPool = useMemo(
+    () =>
+      buildStockReservationPool(
+        products,
+        rawMaterials,
+        [...(isImportMode ? importItems : items), ...offlineReservedItems],
+        stockTrackingEnabled
+      ),
+    [products, rawMaterials, isImportMode, importItems, items, offlineReservedItems, stockTrackingEnabled]
+  );
+
+  const stockSnapshots = useMemo(() => {
+    const map: Record<number, ProductStockSnapshot> = {};
+    for (const p of products) {
+      map[p.id] = getProductStockSnapshot(p, stockPool, cartQtyByProduct[p.id] ?? 0);
+    }
+    return map;
+  }, [products, stockPool, cartQtyByProduct]);
+
   const totals = getTotals();
   const importTotals = getImportTotals();
   const activeTotals = isImportMode ? importTotals : totals;
 
   const handleProductTap = (product: Product) => {
+    const snap = stockSnapshots[product.id];
+    if (stockTrackingEnabled && snap && snap.remainingStock <= 0) {
+      setStockInfoProduct(product);
+      return;
+    }
     const hasOptions = (product.variation_groups?.length ?? 0) > 0 || (product.addons?.length ?? 0) > 0;
     if (hasOptions) {
       setVariationProduct(product);
@@ -207,6 +295,18 @@ export function PosPage() {
   };
 
   const handleQuickPlus = (product: Product) => {
+    const snap = stockSnapshots[product.id];
+    if (stockTrackingEnabled && snap && snap.remainingStock <= 0) {
+      toast({
+        type: 'warning',
+        title: snap.isLimitReachedByCart ? 'Batas stok di keranjang' : `Stok ${product.name} habis`,
+        message: snap.limitingIngredient
+          ? `${snap.limitingIngredient.name} tersisa ${snap.limitingIngredient.remainingStock} ${snap.limitingIngredient.unit}.`
+          : 'Tidak dapat menambah item melebihi stok tersedia.',
+      });
+      setStockInfoProduct(product);
+      return;
+    }
     if (isImportMode) {
       addImportItem({ product, quantity: 1 });
     } else {
@@ -265,34 +365,82 @@ export function PosPage() {
     }
   };
 
+  const saveOrderOfflineWithReceipt = async (
+    payload: CheckoutPayload,
+    reasonTitle: string,
+    reasonMessage: string
+  ) => {
+    if (!numericBranchId) return;
+    const localInvoice = await generateLocalOfflineInvoice(activeBranch?.code);
+    const snapshotItems = [...items];
+    const snapshotTotals = { ...totals };
+
+    const localReceipt = buildLocalReceiptPayload({
+      localInvoice,
+      payload,
+      items: snapshotItems,
+      totals: snapshotTotals,
+      taxRate,
+      cashierName: user?.name || 'Kasir',
+      branch: activeBranch,
+      settings: posSettings,
+    });
+
+    await enqueueOfflineOrder({
+      branchId: numericBranchId,
+      branchCode: activeBranch?.code ?? null,
+      shiftId: shiftQuery.data?.id ?? null,
+      localInvoice,
+      payload,
+      summaryTotal: snapshotTotals.total,
+      summaryItems: snapshotTotals.itemCount,
+      summaryPaymentMethod: payload.payment_method,
+      customerName: payload.customer_name || 'Pelanggan',
+      receiptSnapshot: localReceipt,
+    });
+
+    clearCart();
+    setPaymentModalOpen(false);
+    setMobileCartOpen(false);
+    scheduleNextBackoffSync(undefined, 15_000);
+
+    toast({
+      type: 'warning',
+      title: `${reasonTitle} (${localInvoice})`,
+      message: reasonMessage,
+    });
+
+    if (posSettings?.receipt_auto_print && printerService.isConnected()) {
+      const pr = await printerService.printReceipt(localReceipt);
+      if (pr.success) {
+        toast({ type: 'success', title: 'Struk sementara dicetak otomatis' });
+      } else {
+        toast({ type: 'warning', title: 'Auto-print gagal', message: pr.error });
+        setReceipt(localReceipt);
+      }
+    } else {
+      setReceipt(localReceipt);
+    }
+  };
+
   const handleCheckout = async () => {
     if (!numericBranchId || items.length === 0) return;
 
     const payload = buildCheckoutPayload();
 
-    // Offline path: save cleanly to IndexedDB (Dexie)
+    // Offline path: save cleanly to IndexedDB (Dexie) with local receipt OFF-...
     if (!isOnline || !navigator.onLine) {
-      await enqueueOfflineOrder({
-        branchId: numericBranchId,
+      await saveOrderOfflineWithReceipt(
         payload,
-        summaryTotal: totals.total,
-        summaryItems: totals.itemCount,
-        customerName: payload.customer_name || 'Pelanggan',
-      });
-      clearCart();
-      setPaymentModalOpen(false);
-      setMobileCartOpen(false);
-      toast({
-        type: 'warning',
-        title: 'Disimpan ke Antrean Offline',
-        message: 'Transaksi akan otomatis dikirim begitu sinyal kembali online.',
-      });
+        'Disimpan Offline',
+        'Struk sementara siap dicetak & order otomatis disinkron saat sinyal pulih.'
+      );
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await posApi.checkout(payload);
+      const res = await posApi.checkout(payload, { branchId: numericBranchId, timeoutMs: 10_000 });
       const tx = res.data;
       clearCart();
       setPaymentModalOpen(false);
@@ -337,25 +485,19 @@ export function PosPage() {
       }
     } catch (err) {
       if (!(err instanceof ApiError)) {
-        // Network failure -> queue safely offline!
-        await enqueueOfflineOrder({
-          branchId: numericBranchId,
+        // Network failure / timeout -> verify via heartbeat & queue safely offline with local receipt!
+        reportNetworkFailure();
+        await saveOrderOfflineWithReceipt(
           payload,
-          summaryTotal: totals.total,
-          summaryItems: totals.itemCount,
-          customerName: payload.customer_name || 'Pelanggan',
-        });
-        clearCart();
-        setPaymentModalOpen(false);
-        setMobileCartOpen(false);
-        toast({
-          type: 'warning',
-          title: 'Sinyal terputus — disimpan Offline',
-          message: 'Pesanan masuk ke antrean perangkat dan aman dari duplikasi.',
-        });
+          'Sinyal Terputus — Offline',
+          'Pesanan aman di perangkat & struk sementara siap dicetak.'
+        );
       } else {
         if (/shift/i.test(err.message)) {
           void shiftQuery.refetch();
+        }
+        if (err.status === 422 && /stok/i.test(err.message)) {
+          void queryClient.invalidateQueries({ queryKey: ['pos-bootstrap', numericBranchId] });
         }
         toast({
           type: 'error',
@@ -553,9 +695,11 @@ export function PosPage() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           cartQtyByProduct={cartQtyByProduct}
+          stockSnapshots={stockSnapshots}
           onProductTap={handleProductTap}
           onQuickPlus={handleQuickPlus}
           onQuickMinus={handleQuickMinus}
+          onOpenStockInfo={setStockInfoProduct}
           mode={isImportMode ? 'import' : 'pos'}
           allowOutOfStock={isImportMode && !importDeductStock}
           hasCartItems={activeTotals.itemCount > 0}
@@ -570,10 +714,12 @@ export function PosPage() {
             products={products}
             submitting={submitting}
             onSubmitImport={handleSubmitImport}
+            stockPool={stockPool}
           />
         ) : (
           <CartPanel
             onProceedToPayment={() => setPaymentModalOpen(true)}
+            stockPool={stockPool}
           />
         )}
       </aside>
@@ -620,6 +766,7 @@ export function PosPage() {
                 submitting={submitting}
                 onSubmitImport={handleSubmitImport}
                 onCloseDrawer={() => setMobileCartOpen(false)}
+                stockPool={stockPool}
               />
             ) : (
               <CartPanel
@@ -628,6 +775,7 @@ export function PosPage() {
                   setPaymentModalOpen(true);
                 }}
                 onCloseDrawer={() => setMobileCartOpen(false)}
+                stockPool={stockPool}
               />
             )}
           </div>
@@ -644,6 +792,7 @@ export function PosPage() {
         cashReceived={cashReceived}
         isOnline={isOnline}
         submitting={submitting}
+        staticQrisPayload={cachedStaticQris ?? posSettings?.qris_static_payload ?? null}
         onPaymentMethodChange={setPaymentMethod}
         onCashReceivedChange={setCashReceived}
         onConfirmPay={handleCheckout}
@@ -654,6 +803,7 @@ export function PosPage() {
         product={variationProduct}
         open={Boolean(variationProduct)}
         onClose={() => setVariationProduct(null)}
+        stockPool={stockPool}
         onAdd={(params) => {
           if (isImportMode) {
             addImportItem(params);
@@ -693,6 +843,16 @@ export function PosPage() {
         open={Boolean(receipt)}
         receipt={receipt}
         onClose={() => setReceipt(null)}
+      />
+
+      {/* Real-time Ingredient Stock Breakdown & Restock Shortcut Modal */}
+      <StockInfoModal
+        open={Boolean(stockInfoProduct)}
+        product={stockInfoProduct}
+        snapshot={stockInfoProduct ? stockSnapshots[stockInfoProduct.id] ?? null : null}
+        canManageStock={canImport}
+        onClose={() => setStockInfoProduct(null)}
+        onOpenVariations={(p) => setVariationProduct(p)}
       />
     </div>
   );

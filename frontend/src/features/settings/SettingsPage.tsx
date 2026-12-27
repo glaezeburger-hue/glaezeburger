@@ -8,6 +8,7 @@ import {
   CreditCard,
   Database,
   Globe,
+  ImageDown,
   KeyRound,
   Lock,
   Printer,
@@ -23,7 +24,16 @@ import {
 } from 'lucide-react';
 import { authApi, financeApi, posApi } from '@/api/endpoints';
 import { db } from '@/db/schema';
-import { cacheBootstrapData, syncOfflineQueue } from '@/db/sync';
+import {
+  cacheBootstrapData,
+  cancelOfflineOrder,
+  clearAllSyncedOfflineOrders,
+  retryOfflineOrder,
+  syncOfflineQueue,
+  translateOfflineStatus,
+} from '@/db/sync';
+import type { ReceiptPayload } from '@/types/api';
+import { ReceiptPreviewModal } from '@/features/pos/ReceiptPreviewModal';
 import { printerService } from '@/services/printer/bluetoothPrinter';
 import {
   getKdsSoundVolume,
@@ -93,6 +103,8 @@ export function SettingsPage() {
   const printerConnected = useUiStore((s) => s.printerConnected);
   const printerName = useUiStore((s) => s.printerName);
   const isOnline = useUiStore((s) => s.isOnline);
+  const storagePersisted = useUiStore((s) => s.storagePersisted);
+  const syncAuthPaused = useUiStore((s) => s.syncAuthPaused);
   const toast = useUiStore((s) => s.toast);
 
   const [tab, setTab] = useState<SettingsTab>(canOwner ? 'business' : 'receipt');
@@ -156,6 +168,8 @@ export function SettingsPage() {
 
   // Offline state
   const [syncing, setSyncing] = useState(false);
+  const [prefetchingImages, setPrefetchingImages] = useState(false);
+  const [offlineReceipt, setOfflineReceipt] = useState<ReceiptPayload | null>(null);
   const [refreshingCache, setRefreshingCache] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [discardKey, setDiscardKey] = useState<string | null>(null);
@@ -435,13 +449,22 @@ export function SettingsPage() {
   const handleSyncNow = async () => {
     setSyncing(true);
     try {
-      const res = await syncOfflineQueue();
+      const res = await syncOfflineQueue(undefined, { force: true });
+      if (res.authPaused) {
+        toast({
+          type: 'warning',
+          title: 'Sesi login berakhir',
+          message: `Masuk kembali untuk melanjutkan sinkronisasi ${res.remainingPending} transaksi offline.`,
+        });
+        return;
+      }
       toast({
         type: res.failed > 0 ? 'warning' : 'success',
         title: 'Sinkronisasi selesai',
         message: `${res.synced} berhasil, ${res.failed} perlu ditinjau.`,
       });
       void queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      void queryClient.invalidateQueries({ queryKey: ['pos-bootstrap'] });
     } finally {
       setSyncing(false);
     }
@@ -496,9 +519,96 @@ export function SettingsPage() {
 
   const handleDiscardOffline = async () => {
     if (!discardKey) return;
-    await db.offlineOrders.delete(discardKey);
+    const res = await cancelOfflineOrder(discardKey);
     setDiscardKey(null);
-    toast({ type: 'info', title: 'Antrean dihapus dari perangkat' });
+    if (res.success) {
+      toast({
+        type: 'info',
+        title: 'Order offline dibatalkan',
+        message: 'Reservasi stok lokal telah dikembalikan.',
+      });
+    } else {
+      toast({ type: 'error', title: 'Gagal membatalkan', message: res.reason });
+    }
+  };
+
+  const handleRetrySingleOffline = async (key: string) => {
+    setSyncing(true);
+    try {
+      await retryOfflineOrder(key);
+      const res = await syncOfflineQueue(undefined, { force: true });
+      if (res.authPaused) {
+        toast({
+          type: 'warning',
+          title: 'Sesi login berakhir',
+          message: `Masuk kembali untuk melanjutkan sync ${res.remainingPending} transaksi.`,
+        });
+      } else if (res.synced > 0) {
+        toast({ type: 'success', title: `${res.synced} transaksi tersinkron` });
+        void queryClient.invalidateQueries({ queryKey: ['transactions'] });
+        void queryClient.invalidateQueries({ queryKey: ['pos-bootstrap'] });
+      } else if (res.failed > 0) {
+        toast({ type: 'warning', title: 'Sinkronisasi gagal', message: 'Periksa pesan error di kartu pesanan.' });
+      } else {
+        toast({ type: 'info', title: 'Menunggu koneksi server' });
+      }
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleClearSyncedOffline = async () => {
+    const count = await clearAllSyncedOfflineOrders();
+    toast({
+      type: 'info',
+      title: count > 0 ? `${count} riwayat tersinkron dibersihkan` : 'Tidak ada riwayat tersinkron',
+    });
+  };
+
+  const handlePrefetchImages = async () => {
+    if (!isOnline || typeof caches === 'undefined') {
+      toast({ type: 'warning', title: 'Butuh koneksi internet & dukungan Cache API' });
+      return;
+    }
+    setPrefetchingImages(true);
+    try {
+      const products =
+        numericBranchId !== null
+          ? await db.products.where('branch_id').equals(numericBranchId).toArray()
+          : await db.products.toArray();
+      const urls = Array.from(
+        new Set(products.map((p) => p.image_url).filter((u): u is string => Boolean(u)))
+      );
+      if (urls.length === 0) {
+        toast({ type: 'info', title: 'Belum ada foto menu untuk disimpan' });
+        return;
+      }
+      const cache = await caches.open('glaeze-product-images');
+      let saved = 0;
+      for (const url of urls) {
+        try {
+          const existing = await cache.match(url);
+          if (existing) {
+            saved++;
+            continue;
+          }
+          const resp = await fetch(url, { mode: 'cors' });
+          if (resp.ok) {
+            await cache.put(url, resp);
+            saved++;
+          }
+        } catch {
+          // Skip failing image URL cleanly
+        }
+      }
+      toast({
+        type: 'success',
+        title: `${saved}/${urls.length} foto menu tersimpan`,
+        message: 'Gambar menu siap tampil saat mode offline.',
+      });
+    } finally {
+      setPrefetchingImages(false);
+    }
   };
 
   const handleChangePassword = async () => {
@@ -1199,7 +1309,7 @@ export function SettingsPage() {
                 </Badge>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs tabular-nums">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs tabular-nums">
                 <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
                   <p className="text-[#64748B]">Produk Tersimpan</p>
                   <p className="mt-1 text-lg font-bold text-[#0F172A]">{cachedProductsCount}</p>
@@ -1214,12 +1324,32 @@ export function SettingsPage() {
                     {lastSyncMeta?.updatedAt ? formatDateTime(lastSyncMeta.updatedAt) : 'Belum pernah'}
                   </p>
                 </div>
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                  <p className="text-[#64748B]">Proteksi Penyimpanan</p>
+                  <p className="mt-1 text-xs font-bold text-[#0F172A]">
+                    {storagePersisted === true
+                      ? 'Persisten (Dilindungi)'
+                      : storagePersisted === false
+                      ? 'Standar Browser'
+                      : 'Tidak Tersedia'}
+                  </p>
+                </div>
               </div>
+
+              {syncAuthPaused && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
+                  Sesi login berakhir saat sinkronisasi berjalan. Data antrean tetap aman — silakan login kembali untuk melanjutkan pengiriman.
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" loading={refreshingCache} disabled={!isOnline} onClick={handleRefreshOfflineCatalog}>
                   <RefreshCw className="h-3.5 w-3.5" />
                   Muat Ulang Cache Katalog
+                </Button>
+                <Button variant="outline" size="sm" loading={prefetchingImages} disabled={!isOnline} onClick={handlePrefetchImages}>
+                  <ImageDown className="h-3.5 w-3.5" />
+                  Simpan Foto Menu untuk Offline
                 </Button>
                 <Button variant="outline" size="sm" loading={checkingUpdate} onClick={handleCheckPwaUpdate}>
                   <Database className="h-3.5 w-3.5" />
@@ -1234,10 +1364,18 @@ export function SettingsPage() {
                 <p className="text-xs text-[#64748B]">
                   Transaksi yang dibuat saat offline tersimpan aman di IndexedDB perangkat ini.
                 </p>
-                <Button variant="primary" size="sm" loading={syncing} disabled={!isOnline} onClick={handleSyncNow}>
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Sinkron Sekarang
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {offlineOrders.some((o) => o.status === 'synced') && (
+                    <Button variant="outline" size="sm" onClick={handleClearSyncedOffline}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Bersihkan yang Tersinkron
+                    </Button>
+                  )}
+                  <Button variant="primary" size="sm" loading={syncing} disabled={!isOnline} onClick={handleSyncNow}>
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Sinkron Sekarang
+                  </Button>
+                </div>
               </div>
 
               {offlineOrders.length === 0 ? (
@@ -1250,13 +1388,18 @@ export function SettingsPage() {
                   {offlineOrders.map((order) => (
                     <div
                       key={order.idempotencyKey}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm"
+                      className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-[#0F172A] tabular-nums">
-                            {order.serverInvoice || order.customerName}
+                            {order.serverInvoice || order.localInvoice || order.customerName}
                           </span>
+                          {order.localInvoice && order.serverInvoice && (
+                            <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-semibold text-[#64748B] tabular-nums">
+                              Ref: {order.localInvoice}
+                            </span>
+                          )}
                           <Badge
                             variant={
                               order.status === 'synced'
@@ -1266,28 +1409,61 @@ export function SettingsPage() {
                                 : 'danger'
                             }
                           >
-                            {order.status}
+                            {translateOfflineStatus(order.status)}
                           </Badge>
                         </div>
                         <p className="mt-0.5 text-xs text-[#64748B] tabular-nums">
-                          {order.summaryItems} item • {formatRupiah(order.summaryTotal)} •{' '}
-                          {formatDateTime(order.clientCreatedAt)}
+                          {order.customerName} • {order.summaryItems} item •{' '}
+                          {order.summaryPaymentMethod || order.payload.payment_method} •{' '}
+                          {formatRupiah(order.summaryTotal)} • {formatDateTime(order.clientCreatedAt)}
+                          {order.shiftId ? ` • Shift #${order.shiftId}` : ''}
                         </p>
+                        {(order.retryCount > 0 || order.lastAttemptAt) && (
+                          <p className="mt-0.5 text-[11px] text-[#94A3B8] tabular-nums">
+                            Percobaan sync: {order.retryCount}x
+                            {order.lastAttemptAt ? ` • Terakhir ${formatDateTime(order.lastAttemptAt)}` : ''}
+                          </p>
+                        )}
                         {order.errorMessage && (
                           <p className="mt-1 text-xs font-medium text-[#EF4444]">
                             {order.errorMessage}
                           </p>
                         )}
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-[#EF4444]"
-                        onClick={() => setDiscardKey(order.idempotencyKey)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Hapus
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {order.receiptSnapshot && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setOfflineReceipt(order.receiptSnapshot!)}
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            Struk
+                          </Button>
+                        )}
+                        {isOnline && order.status !== 'synced' && order.status !== 'syncing' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            loading={syncing}
+                            onClick={() => handleRetrySingleOffline(order.idempotencyKey)}
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            Coba Lagi
+                          </Button>
+                        )}
+                        {order.status !== 'synced' && order.status !== 'syncing' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="border border-red-200 text-[#EF4444] hover:bg-red-50"
+                            onClick={() => setDiscardKey(order.idempotencyKey)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Batalkan
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1519,13 +1695,19 @@ export function SettingsPage() {
         )}
       </div>
 
+      <ReceiptPreviewModal
+        open={Boolean(offlineReceipt)}
+        receipt={offlineReceipt}
+        onClose={() => setOfflineReceipt(null)}
+      />
+
       <ConfirmModal
         open={Boolean(discardKey)}
         onClose={() => setDiscardKey(null)}
         onConfirm={handleDiscardOffline}
-        title="Hapus Transaksi dari Antrean?"
-        description="Pastikan transaksi ini belum perlu masuk ke laporan penjualan sebelum menghapusnya dari perangkat."
-        confirmLabel="Ya, Hapus"
+        title="Batalkan Order Offline?"
+        description="Order yang belum terkirim ke server akan dihapus dari antrean perangkat dan reservasi stok lokalnya akan dikembalikan ke katalog POS."
+        confirmLabel="Ya, Batalkan Order"
       />
     </div>
   );

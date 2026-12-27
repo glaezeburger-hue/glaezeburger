@@ -2,13 +2,15 @@ import { useMemo, type ReactNode } from 'react';
 import {
   History,
   ImageOff,
+  Info,
   Minus,
   Plus,
   Search,
   Utensils,
 } from 'lucide-react';
 import type { Category, Product } from '@/types/api';
-import { cn, formatRupiah, normalizeStockStatus } from '@/lib/format';
+import type { ProductStockSnapshot } from './stockEngine';
+import { cn, formatNumber, formatRupiah } from '@/lib/format';
 
 function getCategoryImage(name: string, slug?: string): string | null {
   const s = (slug ?? '').toLowerCase();
@@ -31,6 +33,32 @@ function getCategoryImage(name: string, slug?: string): string | null {
   return null;
 }
 
+function buildStockTooltip(snapshot: ProductStockSnapshot): string {
+  if (snapshot.hasMissingRecipe) {
+    return 'Resep bahan baku belum diatur. Klik untuk detail.';
+  }
+  if (snapshot.isLimitReachedByCart) {
+    const names = snapshot.problemIngredients
+      .slice(0, 3)
+      .map((i) => `${i.name} (sisa ${formatNumber(i.remainingStock)} ${i.unit})`)
+      .join(', ');
+    return names
+      ? `Stok terpakai penuh di keranjang: ${names}. Klik untuk detail.`
+      : 'Seluruh stok sudah terpakai di keranjang aktif. Klik untuk detail.';
+  }
+  const problems = snapshot.problemIngredients.slice(0, 3);
+  if (problems.length === 0) {
+    return `Sisa stok ${snapshot.remainingStock} porsi. Klik untuk rincian bahan.`;
+  }
+  const summary = problems
+    .map(
+      (i) =>
+        `${i.name}: ${formatNumber(i.remainingStock)} ${i.unit} (${i.status === 'out_of_stock' ? 'Habis' : `cukup ${i.maxPortionsFromThis} porsi`})`
+    )
+    .join(' • ');
+  return `${summary} — klik untuk detail`;
+}
+
 export function ProductGrid({
   categories,
   products,
@@ -39,9 +67,11 @@ export function ProductGrid({
   searchQuery,
   onSearchChange,
   cartQtyByProduct,
+  stockSnapshots,
   onProductTap,
   onQuickPlus,
   onQuickMinus,
+  onOpenStockInfo,
   mode = 'pos',
   allowOutOfStock = false,
   hasCartItems = false,
@@ -54,9 +84,11 @@ export function ProductGrid({
   searchQuery: string;
   onSearchChange: (q: string) => void;
   cartQtyByProduct: Record<number, number>;
+  stockSnapshots: Record<number, ProductStockSnapshot>;
   onProductTap: (product: Product) => void;
   onQuickPlus: (product: Product) => void;
   onQuickMinus: (product: Product) => void;
+  onOpenStockInfo: (product: Product) => void;
   mode?: 'pos' | 'import';
   allowOutOfStock?: boolean;
   hasCartItems?: boolean;
@@ -225,36 +257,53 @@ export function ProductGrid({
         ) : (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-3.5 xl:grid-cols-4">
             {filteredProducts.map((product) => {
-              const stockState = normalizeStockStatus(
-                product.stock_status,
-                product.is_recipe_based ? product.calculated_stock : product.stock
-              );
-              const isZeroStock =
-                stockState === 'out_of_stock' ||
-                (product.is_recipe_based ? product.calculated_stock <= 0 : product.stock <= 0);
-              const outOfStock = isZeroStock && !allowOutOfStock;
-              const lowStock = !isZeroStock && stockState === 'low_stock';
+              const snapshot = stockSnapshots[product.id];
+              const remaining = snapshot
+                ? snapshot.remainingStock
+                : product.is_recipe_based
+                ? product.calculated_stock
+                : product.stock;
+              const isZeroRemaining = remaining <= 0;
+              const isTrulyOut = isZeroRemaining && !(snapshot?.isLimitReachedByCart);
+              const outOfStock = isZeroRemaining && !allowOutOfStock;
+              const lowStock = !isZeroRemaining && remaining <= 10;
               const inCartQty = cartQtyByProduct[product.id] ?? 0;
               const hasOptions =
                 (product.variation_groups?.length ?? 0) > 0 || (product.addons?.length ?? 0) > 0;
+              const tooltip = snapshot ? buildStockTooltip(snapshot) : 'Klik untuk detail stok';
+
+              const showStockBadge = outOfStock || lowStock || (isZeroRemaining && allowOutOfStock);
+              const badgeText = outOfStock
+                ? snapshot?.isLimitReachedByCart
+                  ? 'Maks'
+                  : 'Habis'
+                : isZeroRemaining
+                ? 'Stok 0'
+                : `Sisa ${remaining}`;
 
               return (
                 <div
                   key={product.id}
                   onClick={() => {
-                    if (!outOfStock) onProductTap(product);
+                    if (outOfStock) {
+                      onOpenStockInfo(product);
+                      return;
+                    }
+                    onProductTap(product);
                   }}
                   className={cn(
-                    'group flex flex-col overflow-hidden rounded-2xl border bg-white p-2.5 transition-all duration-150 select-none',
+                    'group flex cursor-pointer flex-col overflow-hidden rounded-2xl border p-2.5 transition-all duration-150 select-none',
                     outOfStock
-                      ? 'cursor-not-allowed border-[#E2E8F0] opacity-60'
+                      ? isTrulyOut
+                        ? 'border-red-200/80 bg-slate-50/80 hover:border-red-300'
+                        : 'border-amber-200 bg-amber-50/25 hover:border-amber-300'
                       : inCartQty > 0
                       ? isImport
-                        ? 'cursor-pointer border-amber-500 shadow-sm ring-2 ring-amber-500/15'
-                        : 'cursor-pointer border-[#0A56C8] shadow-sm ring-2 ring-[#0A56C8]/12'
+                        ? 'border-amber-500 bg-white shadow-sm ring-2 ring-amber-500/15'
+                        : 'border-[#0A56C8] bg-white shadow-sm ring-2 ring-[#0A56C8]/12'
                       : isImport
-                      ? 'cursor-pointer border-[#E2E8F0] shadow-sm hover:border-amber-300'
-                      : 'cursor-pointer border-[#E2E8F0] shadow-sm hover:border-[#93C5FD]'
+                      ? 'border-[#E2E8F0] bg-white shadow-sm hover:border-amber-300'
+                      : 'border-[#E2E8F0] bg-white shadow-sm hover:border-[#93C5FD]'
                   )}
                 >
                   {/* 4:3 Rounded Photo */}
@@ -264,23 +313,71 @@ export function ProductGrid({
                         src={product.image_url}
                         alt={product.name}
                         loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
+                        className={cn(
+                          'h-full w-full object-cover transition-transform duration-150',
+                          outOfStock
+                            ? isTrulyOut
+                              ? 'grayscale-[65%] opacity-65'
+                              : 'opacity-80'
+                            : 'group-hover:scale-[1.03]'
+                        )}
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
+                      <div
+                        className={cn(
+                          'flex h-full w-full items-center justify-center text-[#94A3B8]',
+                          outOfStock && 'opacity-60'
+                        )}
+                      >
                         <ImageOff className="h-7 w-7" />
                       </div>
                     )}
 
-                    {(outOfStock || lowStock || (isZeroStock && allowOutOfStock)) && (
-                      <span
+                    {/* Subtle overlay on truly out-of-stock card */}
+                    {outOfStock && isTrulyOut && (
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-900/25">
+                        <span className="rounded-full bg-[#EF4444]/95 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white shadow">
+                          Habis
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Clickable Stock Quantity / Info Badge */}
+                    {showStockBadge && !(outOfStock && isTrulyOut) && (
+                      <button
+                        type="button"
+                        title={tooltip}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenStockInfo(product);
+                        }}
                         className={cn(
-                          'absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold shadow-sm',
-                          outOfStock ? 'bg-[#EF4444] text-white' : 'bg-[#F59E0B] text-white'
+                          'absolute left-2 top-2 inline-flex min-h-[24px] items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums text-white shadow-sm transition-transform active:scale-95',
+                          outOfStock
+                            ? 'bg-slate-700 hover:bg-slate-800'
+                            : 'bg-[#F59E0B] hover:bg-amber-600'
                         )}
                       >
-                        {outOfStock ? 'Habis' : isZeroStock ? 'Stok 0' : 'Menipis'}
-                      </span>
+                        <Info className="h-3 w-3 shrink-0" />
+                        {badgeText}
+                      </button>
+                    )}
+
+                    {/* Info button on truly out-of-stock photo corner */}
+                    {outOfStock && isTrulyOut && (
+                      <button
+                        type="button"
+                        title={tooltip}
+                        aria-label={`Detail bahan habis ${product.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenStockInfo(product);
+                        }}
+                        className="absolute left-2 top-2 inline-flex min-h-[26px] items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-bold text-[#EF4444] shadow-sm hover:bg-white"
+                      >
+                        <Info className="h-3 w-3 shrink-0" />
+                        Cek Bahan
+                      </button>
                     )}
 
                     {inCartQty > 0 && (
@@ -296,7 +393,12 @@ export function ProductGrid({
                   </div>
 
                   {/* Full-width Product Name (clean hierarchy, no category line) */}
-                  <h3 className="mt-2.5 line-clamp-2 text-[13px] font-semibold leading-snug text-[#0F172A]">
+                  <h3
+                    className={cn(
+                      'mt-2.5 line-clamp-2 text-[13px] font-semibold leading-snug',
+                      outOfStock && isTrulyOut ? 'text-[#64748B]' : 'text-[#0F172A]'
+                    )}
+                  >
                     {product.name}
                   </h3>
 
@@ -308,7 +410,11 @@ export function ProductGrid({
                     <span
                       className={cn(
                         'text-sm font-bold tabular-nums',
-                        isImport ? 'text-amber-700' : 'text-[#0A56C8]'
+                        outOfStock && isTrulyOut
+                          ? 'text-[#94A3B8]'
+                          : isImport
+                          ? 'text-amber-700'
+                          : 'text-[#0A56C8]'
                       )}
                     >
                       {formatRupiah(product.selling_price)}
@@ -333,9 +439,10 @@ export function ProductGrid({
                       <button
                         type="button"
                         disabled={outOfStock}
+                        title={outOfStock ? tooltip : `Tambah ${product.name}`}
                         onClick={() => (hasOptions ? onProductTap(product) : onQuickPlus(product))}
                         className={cn(
-                          'flex h-11 w-11 items-center justify-center rounded-full text-white shadow-sm transition-colors disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]',
+                          'flex h-11 w-11 items-center justify-center rounded-full text-white shadow-sm transition-colors disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]',
                           inCartQty > 0 && !hasOptions && 'h-10 w-10 sm:h-11 sm:w-11',
                           isImport
                             ? 'bg-amber-600 hover:bg-amber-700'

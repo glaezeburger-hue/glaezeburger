@@ -30,6 +30,7 @@ import { authApi } from '@/api/endpoints';
 import { isOwnerRole, isSuperOwnerRole, useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
 import { printerService } from '@/services/printer/bluetoothPrinter';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 
 interface NavItem {
   to: string;
@@ -71,11 +72,14 @@ export function AppShell() {
   const mobileMenuOpen = useUiStore((s) => s.mobileMenuOpen);
   const setMobileMenuOpen = useUiStore((s) => s.setMobileMenuOpen);
   const isOnline = useUiStore((s) => s.isOnline);
+  const networkState = useUiStore((s) => s.networkState);
+  const syncAuthPaused = useUiStore((s) => s.syncAuthPaused);
   const printerConnected = useUiStore((s) => s.printerConnected);
   const toast = useUiStore((s) => s.toast);
 
   const [nowDateTimeStr, setNowDateTimeStr] = useState('');
   const [printerBusy, setPrinterBusy] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   const pendingQueueCount =
     useLiveQuery(
@@ -121,7 +125,8 @@ export function AppShell() {
   const mobilePrimaryItems = visibleItems.filter((item) => item.mobilePrimary).slice(0, 5);
   const navGroups: Array<'Operasional' | 'Manajemen' | 'Sistem'> = ['Operasional', 'Manajemen', 'Sistem'];
 
-  const handleLogout = async () => {
+  const performLogout = async () => {
+    setLogoutConfirmOpen(false);
     try {
       if (navigator.onLine) await authApi.logout();
     } catch {
@@ -130,6 +135,14 @@ export function AppShell() {
     clearSession();
     toast({ type: 'info', title: 'Berhasil keluar', message: 'Sampai jumpa kembali.' });
     navigate('/login', { replace: true });
+  };
+
+  const handleLogout = () => {
+    if (pendingQueueCount > 0) {
+      setLogoutConfirmOpen(true);
+      return;
+    }
+    void performLogout();
   };
 
   const handleBranchChange = async (value: string) => {
@@ -287,8 +300,12 @@ export function AppShell() {
             type="button"
             onClick={() => navigate('/settings')}
             title={
-              isOnline && pendingQueueCount === 0
+              syncAuthPaused
+                ? `Sesi habis — login kembali untuk sync ${pendingQueueCount} antrean`
+                : networkState === 'online' && pendingQueueCount === 0
                 ? 'Online — Tersinkron'
+                : networkState === 'degraded'
+                ? 'Koneksi lambat / tidak stabil'
                 : pendingQueueCount > 0
                 ? `${pendingQueueCount} transaksi menunggu sinkron`
                 : 'Offline'
@@ -296,22 +313,30 @@ export function AppShell() {
             className={cn(
               'flex min-h-[40px] w-full items-center rounded-xl border px-2.5 text-xs font-semibold transition-colors',
               sidebarCollapsed ? 'justify-center' : 'gap-2',
-              isOnline && pendingQueueCount === 0
+              syncAuthPaused
+                ? 'border-red-200 bg-red-50 text-[#EF4444]'
+                : networkState === 'online' && pendingQueueCount === 0
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                 : 'border-amber-200 bg-amber-50 text-amber-700'
             )}
           >
-            {isOnline && pendingQueueCount === 0 ? (
+            {networkState === 'online' && !syncAuthPaused && pendingQueueCount === 0 ? (
               <Wifi className="h-4 w-4 shrink-0" />
             ) : (
               <WifiOff className="h-4 w-4 shrink-0" />
             )}
             {!sidebarCollapsed && (
               <span className="truncate tabular-nums">
-                {isOnline
+                {syncAuthPaused
+                  ? `Sesi Habis • ${pendingQueueCount}`
+                  : networkState === 'online'
                   ? pendingQueueCount > 0
                     ? `Online • ${pendingQueueCount} Antrean`
                     : 'Online'
+                  : networkState === 'degraded'
+                  ? pendingQueueCount > 0
+                    ? `Lambat • ${pendingQueueCount}`
+                    : 'Lambat'
                   : pendingQueueCount > 0
                   ? `Offline • ${pendingQueueCount} Antrean`
                   : 'Offline'}
@@ -417,13 +442,23 @@ export function AppShell() {
             <span
               className={cn(
                 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold md:hidden tabular-nums',
-                isOnline && pendingQueueCount === 0
+                syncAuthPaused
+                  ? 'border-red-200 bg-red-50 text-[#EF4444]'
+                  : isOnline && networkState === 'online' && pendingQueueCount === 0
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                   : 'border-amber-200 bg-amber-50 text-amber-700'
               )}
             >
-              {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-              {pendingQueueCount > 0 ? `${pendingQueueCount}` : isOnline ? 'On' : 'Off'}
+              {isOnline && !syncAuthPaused ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+              {pendingQueueCount > 0
+                ? `${pendingQueueCount}`
+                : syncAuthPaused
+                ? 'Login'
+                : networkState === 'degraded'
+                ? 'Slow'
+                : isOnline
+                ? 'On'
+                : 'Off'}
             </span>
             <div className="hidden sm:flex items-center gap-1.5 rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-xs font-semibold text-[#475569] tabular-nums">
               <Clock className="h-3.5 w-3.5 text-[#0A56C8]" />
@@ -565,6 +600,15 @@ export function AppShell() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={logoutConfirmOpen}
+        onClose={() => setLogoutConfirmOpen(false)}
+        onConfirm={performLogout}
+        title="Masih Ada Transaksi Offline!"
+        description={`Terdapat ${pendingQueueCount} transaksi offline di perangkat ini yang belum tersinkron ke server. Antrean tetap tersimpan di browser, tetapi pastikan Anda login kembali untuk mengirimkannya. Yakin ingin keluar?`}
+        confirmLabel="Ya, Tetap Keluar"
+      />
     </div>
   );
 }

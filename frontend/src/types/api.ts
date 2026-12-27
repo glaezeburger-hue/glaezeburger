@@ -115,6 +115,7 @@ export interface VariationOption {
   is_default: boolean;
   is_active: boolean;
   excluded_ingredients?: number[];
+  excluded_ingredient_skus?: string[];
 }
 
 export interface VariationGroup {
@@ -131,6 +132,8 @@ export interface RecipeIngredient {
   name: string;
   sku?: string | null;
   unit: string;
+  stock?: number;
+  low_stock_threshold?: number;
   cost_per_unit: number;
   quantity: number;
 }
@@ -375,6 +378,9 @@ export interface QrisCharge {
 export interface ReceiptPayload {
   id: number;
   invoice_number: string;
+  local_invoice?: string | null;
+  server_invoice?: string | null;
+  is_offline_temp?: boolean;
   customer_name: string | null;
   created_at: string | null;
   created_at_iso: string | null;

@@ -35,6 +35,8 @@ class ProductResource extends JsonResource
                 'name' => $rm->name,
                 'sku' => $rm->sku,
                 'unit' => $rm->unit,
+                'stock' => (float) $rm->stock,
+                'low_stock_threshold' => (float) $rm->low_stock_threshold,
                 'cost_per_unit' => (float) $rm->cost_per_unit,
                 'quantity' => (float) ($rm->pivot->quantity ?? 0),
             ])->values()),
@@ -52,6 +54,12 @@ class ProductResource extends JsonResource
                     'cost_modifier' => (float) $o->cost_modifier,
                     'is_default' => (bool) $o->is_default,
                     'is_active' => (bool) $o->is_active,
+                    'excluded_ingredients' => $o->relationLoaded('excludedIngredients')
+                        ? $o->excludedIngredients->pluck('id')->map(fn ($id) => (int) $id)->values()
+                        : [],
+                    'excluded_ingredient_skus' => $o->relationLoaded('excludedIngredients')
+                        ? $o->excludedIngredients->pluck('sku')->filter()->map(fn ($sku) => strtoupper(trim((string) $sku)))->values()
+                        : [],
                 ])->values() : [],
             ])->values()),
             'addons' => $this->whenLoaded('addons', fn () => $this->addons->map(fn ($a) => [
@@ -60,6 +68,16 @@ class ProductResource extends JsonResource
                 'selling_price' => (float) $a->selling_price,
                 'is_active' => (bool) $a->is_active,
                 'is_available' => (bool) $a->is_available,
+                'raw_materials' => $a->relationLoaded('rawMaterials') ? $a->rawMaterials->map(fn ($rm) => [
+                    'id' => (int) $rm->id,
+                    'name' => $rm->name,
+                    'sku' => $rm->sku,
+                    'unit' => $rm->unit,
+                    'stock' => (float) $rm->stock,
+                    'low_stock_threshold' => (float) $rm->low_stock_threshold,
+                    'cost_per_unit' => (float) $rm->cost_per_unit,
+                    'quantity' => (float) ($rm->pivot->quantity ?? 0),
+                ])->values() : [],
             ])->values()),
             'updated_at' => $this->updated_at?->copy()->setTimezone('Asia/Jakarta')->toIso8601String(),
         ];

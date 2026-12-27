@@ -1,7 +1,15 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Eye, Printer, ReceiptText, Search, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, Printer, ReceiptText, RefreshCw, Search, Trash2, WifiOff, XCircle } from 'lucide-react';
 import { transactionsApi } from '@/api/endpoints';
+import { db, type OfflineOrderRecord } from '@/db/schema';
+import {
+  cancelOfflineOrder,
+  retryOfflineOrder,
+  syncOfflineQueue,
+  translateOfflineStatus,
+} from '@/db/sync';
 import type { ReceiptPayload, Transaction } from '@/types/api';
 import {
   formatDateTime,
@@ -22,7 +30,9 @@ export function OrdersPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
+  const isOnline = useUiStore((s) => s.isOnline);
   const toast = useUiStore((s) => s.toast);
+  const numericBranchId = typeof activeBranchId === 'number' ? activeBranchId : null;
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -32,11 +42,76 @@ export function OrdersPage() {
   const [dateTo, setDateTo] = useState('');
 
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [selectedOffline, setSelectedOffline] = useState<OfflineOrderRecord | null>(null);
+  const [cancelOfflineTarget, setCancelOfflineTarget] = useState<OfflineOrderRecord | null>(null);
+  const [offlineBusy, setOfflineBusy] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptPayload | null>(null);
   const [voidTarget, setVoidTarget] = useState<Transaction | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
   const canVoid = isOwnerRole(user);
+
+  const pendingOfflineOrders =
+    useLiveQuery<OfflineOrderRecord[]>(
+      async () => {
+        const rows =
+          numericBranchId !== null
+            ? await db.offlineOrders
+                .where('branchId')
+                .equals(numericBranchId)
+                .filter((o) => o.status !== 'synced')
+                .toArray()
+            : await db.offlineOrders
+                .where('status')
+                .anyOf(['pending', 'syncing', 'conflict', 'failed'])
+                .toArray();
+        return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      },
+      [numericBranchId]
+    ) ?? [];
+
+  const handleRetryOffline = async (order: OfflineOrderRecord) => {
+    setOfflineBusy(true);
+    try {
+      await retryOfflineOrder(order.idempotencyKey);
+      const res = await syncOfflineQueue(undefined, { force: true });
+      if (res.authPaused) {
+        toast({ type: 'warning', title: 'Sesi login berakhir', message: 'Masuk kembali untuk melanjutkan sync.' });
+      } else if (res.synced > 0) {
+        toast({ type: 'success', title: `${res.synced} transaksi tersinkron ke server` });
+        void queryClient.invalidateQueries({ queryKey: ['transactions'] });
+        void queryClient.invalidateQueries({ queryKey: ['pos-bootstrap'] });
+        setSelectedOffline(null);
+      } else if (res.failed > 0) {
+        toast({ type: 'warning', title: 'Sinkronisasi gagal', message: 'Periksa pesan error pada pesanan.' });
+      } else {
+        toast({ type: 'info', title: 'Masih menunggu koneksi server' });
+      }
+    } finally {
+      setOfflineBusy(false);
+    }
+  };
+
+  const handleConfirmCancelOffline = async () => {
+    if (!cancelOfflineTarget) return;
+    setOfflineBusy(true);
+    try {
+      const res = await cancelOfflineOrder(cancelOfflineTarget.idempotencyKey);
+      if (res.success) {
+        toast({
+          type: 'info',
+          title: 'Order offline dibatalkan',
+          message: 'Reservasi stok lokal sudah dikembalikan ke katalog POS.',
+        });
+        setCancelOfflineTarget(null);
+        setSelectedOffline(null);
+      } else {
+        toast({ type: 'error', title: 'Gagal membatalkan', message: res.reason });
+      }
+    } finally {
+      setOfflineBusy(false);
+    }
+  };
 
   const txQuery = useQuery({
     queryKey: ['transactions', activeBranchId, page, search, paymentStatus, paymentMethod, dateFrom, dateTo],
@@ -185,6 +260,123 @@ export function OrdersPage() {
             />
           </div>
         </div>
+
+        {/* Local Offline Queue Section */}
+        {pendingOfflineOrders.length > 0 && (
+          <section className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <WifiOff className="h-4 w-4 text-amber-600" />
+                <h2 className="text-sm font-bold text-amber-900">
+                  Antrean Offline Lokal ({pendingOfflineOrders.length})
+                </h2>
+              </div>
+              {isOnline && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={offlineBusy}
+                  onClick={async () => {
+                    setOfflineBusy(true);
+                    try {
+                      const res = await syncOfflineQueue(undefined, { force: true });
+                      if (res.synced > 0) {
+                        toast({ type: 'success', title: `${res.synced} transaksi tersinkron` });
+                        void queryClient.invalidateQueries({ queryKey: ['transactions'] });
+                        void queryClient.invalidateQueries({ queryKey: ['pos-bootstrap'] });
+                      } else if (res.authPaused) {
+                        toast({ type: 'warning', title: 'Sesi login berakhir' });
+                      } else if (res.failed > 0) {
+                        toast({ type: 'warning', title: `${res.failed} order perlu ditinjau` });
+                      }
+                    } finally {
+                      setOfflineBusy(false);
+                    }
+                  }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Sinkron Semua
+                </Button>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {pendingOfflineOrders.map((ord) => (
+                <div
+                  key={ord.idempotencyKey}
+                  className="flex flex-col gap-2.5 rounded-xl border border-amber-200/80 bg-white p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-bold text-[#0F172A] tabular-nums">
+                        {ord.localInvoice || ord.customerName}
+                      </span>
+                      <Badge
+                        variant={
+                          ord.status === 'pending' || ord.status === 'syncing'
+                            ? 'warning'
+                            : 'danger'
+                        }
+                      >
+                        {translateOfflineStatus(ord.status)}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
+                      {ord.customerName} • {ord.summaryItems} item •{' '}
+                      {ord.summaryPaymentMethod || ord.payload.payment_method} •{' '}
+                      <strong className="text-[#0F172A]">{formatRupiah(ord.summaryTotal)}</strong> •{' '}
+                      {formatDateTime(ord.clientCreatedAt)}
+                    </p>
+                    {ord.errorMessage && (
+                      <p className="mt-1 text-[11px] font-medium text-[#EF4444]">
+                        {ord.errorMessage}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {ord.receiptSnapshot && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setReceipt(ord.receiptSnapshot!)}
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        Struk
+                      </Button>
+                    )}
+                    <Button variant="outline" size="sm" onClick={() => setSelectedOffline(ord)}>
+                      <Eye className="h-3.5 w-3.5" />
+                      Detail
+                    </Button>
+                    {isOnline && ord.status !== 'syncing' && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        loading={offlineBusy}
+                        onClick={() => handleRetryOffline(ord)}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Kirim Ulang
+                      </Button>
+                    )}
+                    {ord.status !== 'syncing' && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="border border-red-200 text-[#EF4444] hover:bg-red-50"
+                        onClick={() => setCancelOfflineTarget(ord)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Batalkan
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* List */}
         {txQuery.isLoading ? (
@@ -514,6 +706,130 @@ export function OrdersPage() {
         loading={actionLoading}
         requireReason
         reasonLabel="Alasan Void"
+      />
+
+      {/* Offline Order Detail Modal */}
+      <Modal
+        open={Boolean(selectedOffline)}
+        onClose={() => setSelectedOffline(null)}
+        title={selectedOffline?.localInvoice || 'Detail Order Offline'}
+        subtitle={
+          selectedOffline
+            ? `${formatDateTime(selectedOffline.clientCreatedAt)} • ${translateOfflineStatus(selectedOffline.status)}`
+            : ''
+        }
+        size="sm"
+        footer={
+          selectedOffline && (
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-2 gap-2">
+                {selectedOffline.receiptSnapshot && (
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() => setReceipt(selectedOffline.receiptSnapshot!)}
+                  >
+                    <Printer className="h-4 w-4" />
+                    Struk
+                  </Button>
+                )}
+                {isOnline && selectedOffline.status !== 'syncing' && (
+                  <Button
+                    variant="primary"
+                    className="w-full"
+                    loading={offlineBusy}
+                    onClick={() => handleRetryOffline(selectedOffline)}
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Kirim Ulang
+                  </Button>
+                )}
+              </div>
+              {selectedOffline.status !== 'syncing' && (
+                <Button
+                  variant="danger"
+                  className="w-full"
+                  disabled={offlineBusy}
+                  onClick={() => setCancelOfflineTarget(selectedOffline)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Batalkan Order Offline
+                </Button>
+              )}
+            </div>
+          )
+        }
+      >
+        {selectedOffline && (
+          <div className="space-y-3 text-xs tabular-nums">
+            <div className="space-y-1.5 rounded-xl bg-[#F8FAFC] p-3">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Pelanggan</span>
+                <span className="font-semibold text-[#0F172A]">{selectedOffline.customerName}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Metode / Total</span>
+                <span className="font-bold text-[#0F172A]">
+                  {selectedOffline.summaryPaymentMethod || selectedOffline.payload.payment_method} •{' '}
+                  {formatRupiah(selectedOffline.summaryTotal)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Shift Lokal</span>
+                <span className="font-semibold text-[#0F172A]">
+                  {selectedOffline.shiftId ? `#${selectedOffline.shiftId}` : '-'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Percobaan Sync</span>
+                <span className="font-semibold text-[#0F172A]">
+                  {selectedOffline.retryCount}x
+                  {selectedOffline.lastAttemptAt
+                    ? ` (${formatDateTime(selectedOffline.lastAttemptAt)})`
+                    : ''}
+                </span>
+              </div>
+              {selectedOffline.serverInvoice && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#64748B]">Invoice Server</span>
+                  <span className="font-bold text-emerald-700">{selectedOffline.serverInvoice}</span>
+                </div>
+              )}
+            </div>
+
+            {selectedOffline.errorMessage && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-red-700">
+                <p className="font-semibold">Alasan Gagal / Tertunda</p>
+                <p className="mt-0.5">{selectedOffline.errorMessage}</p>
+              </div>
+            )}
+
+            {selectedOffline.receiptSnapshot?.items && (
+              <div className="divide-y divide-[#E2E8F0] rounded-xl border border-[#E2E8F0]">
+                {selectedOffline.receiptSnapshot.items.map((item, idx) => (
+                  <div key={idx} className="px-3.5 py-2">
+                    <div className="flex justify-between gap-2">
+                      <span className="font-semibold text-[#0F172A]">
+                        {item.quantity}x {item.product_name}
+                      </span>
+                      <span className="font-bold">{formatRupiah(item.subtotal)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(cancelOfflineTarget)}
+        onClose={() => setCancelOfflineTarget(null)}
+        onConfirm={handleConfirmCancelOffline}
+        title="Batalkan Order Offline?"
+        description={`Order sementara ${cancelOfflineTarget?.localInvoice || cancelOfflineTarget?.customerName || ''} belum terkirim ke server. Membatalkan akan menghapusnya dari antrean perangkat dan mengembalikan reservasi stok lokal ke katalog POS.`}
+        confirmLabel="Ya, Batalkan Order"
+        loading={offlineBusy}
       />
     </div>
   );

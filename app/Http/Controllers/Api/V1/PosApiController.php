@@ -35,9 +35,13 @@ class PosApiController extends ApiController
 
         $products = Product::with([
             'category',
-            'rawMaterials',
-            'variationGroups.options' => fn ($q) => $q->where('is_active', true),
-            'addons' => fn ($q) => $q->where('is_active', true)->with('rawMaterials'),
+            'rawMaterials' => fn ($q) => $q->withoutGlobalScopes(),
+            'variationGroups.options' => fn ($q) => $q->where('is_active', true)->with([
+                'excludedIngredients' => fn ($iq) => $iq->withoutGlobalScopes(),
+            ]),
+            'addons' => fn ($q) => $q->where('is_active', true)->with([
+                'rawMaterials' => fn ($rq) => $rq->withoutGlobalScopes(),
+            ]),
         ])->where('is_active', true)->orderBy('name')->get();
 
         $rawMaterials = RawMaterial::orderBy('name')->get();

@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Wallet } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Wallet, WifiOff } from 'lucide-react';
 import { authApi, shiftApi } from '@/api/endpoints';
+import { db, type OfflineOrderRecord } from '@/db/schema';
 import { formatDateTime, formatRupiah } from '@/lib/format';
 import { useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -82,6 +84,26 @@ export function ShiftPage() {
 
   const activeShift = activeQuery.data ?? null;
   const summary = summaryQuery.data?.summary ?? null;
+
+  const branchOfflineOrders =
+    useLiveQuery<OfflineOrderRecord[]>(
+      () =>
+        numericBranchId === null
+          ? Promise.resolve<OfflineOrderRecord[]>([])
+          : db.offlineOrders
+              .where('branchId')
+              .equals(numericBranchId)
+              .filter((o) => o.status !== 'synced')
+              .toArray(),
+      [numericBranchId]
+    ) ?? [];
+
+  const offlineCashTotal = branchOfflineOrders
+    .filter((o) => (o.summaryPaymentMethod || o.payload.payment_method) === 'Cash')
+    .reduce((sum, o) => sum + Number(o.summaryTotal || 0), 0);
+  const offlineQrisTotal = branchOfflineOrders
+    .filter((o) => (o.summaryPaymentMethod || o.payload.payment_method) === 'QRIS')
+    .reduce((sum, o) => sum + Number(o.summaryTotal || 0), 0);
 
   const handleOpenShift = async () => {
     const parsed = openSchema.safeParse({ opening_balance: Number(openingBalance || 0) });
@@ -269,6 +291,20 @@ export function ShiftPage() {
                 </div>
               ))}
             </div>
+
+            {branchOfflineOrders.length > 0 && (
+              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 tabular-nums">
+                <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <p className="leading-relaxed">
+                  <strong>{branchOfflineOrders.length} transaksi di Antrean Offline</strong> belum
+                  masuk ke server (
+                  {offlineCashTotal > 0 ? `+${formatRupiah(offlineCashTotal)} Tunai` : ''}
+                  {offlineCashTotal > 0 && offlineQrisTotal > 0 ? ', ' : ''}
+                  {offlineQrisTotal > 0 ? `+${formatRupiah(offlineQrisTotal)} QRIS` : ''}
+                  ). Hitung uang fisik sesuai penjualan tunai termasuk nota offline.
+                </p>
+              </div>
+            )}
           </div>
         ) : (
           <EmptyState
@@ -494,6 +530,17 @@ export function ShiftPage() {
         }
       >
         <div className="space-y-4">
+          {branchOfflineOrders.length > 0 && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 tabular-nums">
+              <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <p>
+                Masih ada <strong>{branchOfflineOrders.length} order offline</strong> belum
+                tersinkron
+                {offlineCashTotal > 0 ? ` (${formatRupiah(offlineCashTotal)} tunai)` : ''}. Pastikan
+                sinkronisasi selesai atau catat di keterangan penutupan.
+              </p>
+            </div>
+          )}
           <Input
             type="number"
             min={0}

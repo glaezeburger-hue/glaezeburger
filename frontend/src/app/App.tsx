@@ -2,11 +2,21 @@ import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { configureApiClient } from '@/api/client';
-import { syncOfflineQueue } from '@/db/sync';
+import { db } from '@/db/schema';
+import {
+  clearBackoffTimer,
+  pruneSyncedOfflineOrders,
+  recoverStuckSyncingOrders,
+  scheduleNextBackoffSync,
+  syncOfflineQueue,
+  type SyncQueueResult,
+} from '@/db/sync';
+import { checkConnectivityNow, startHeartbeatMonitor } from '@/lib/network';
 import { printerService } from '@/services/printer/bluetoothPrinter';
 import { isOwnerRole, useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
 import { ToastContainer } from '@/components/ui/ToastContainer';
+import { PwaUpdateBanner } from '@/components/ui/PwaUpdateBanner';
 import { AppShell } from './AppShell';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { PosPage } from '@/features/pos/PosPage';
@@ -60,7 +70,8 @@ function RequireOwner({ children }: { children: React.ReactNode }) {
 }
 
 export function App() {
-  const setOnline = useUiStore((s) => s.setOnline);
+  const setNetworkState = useUiStore((s) => s.setNetworkState);
+  const setStoragePersisted = useUiStore((s) => s.setStoragePersisted);
   const setPrinterStatus = useUiStore((s) => s.setPrinterStatus);
   const toast = useUiStore((s) => s.toast);
 
@@ -70,6 +81,66 @@ export function App() {
     const unsubPrinter = printerService.onStatusChange((connected, name) => {
       setPrinterStatus(connected, name);
     });
+
+    const handleSyncProgress = (res: SyncQueueResult) => {
+      if (res.authPaused) {
+        toast({
+          type: 'warning',
+          title: 'Sesi habis — sinkronisasi dijeda',
+          message: `Login kembali untuk melanjutkan sinkronisasi ${res.remainingPending} transaksi offline.`,
+        });
+        return;
+      }
+      if (res.synced > 0) {
+        toast({
+          type: 'success',
+          title: `${res.synced} transaksi tersinkron`,
+          message: 'Antrean offline berhasil masuk ke server.',
+        });
+        queryClient.invalidateQueries({ queryKey: ['transactions'] });
+        queryClient.invalidateQueries({ queryKey: ['pos-bootstrap'] });
+        queryClient.invalidateQueries({ queryKey: ['shift-summary'] });
+      }
+      if (res.failed > 0) {
+        toast({
+          type: 'warning',
+          title: `${res.failed} antrean perlu ditinjau`,
+          message: 'Buka Pengaturan → Offline untuk melihat detailnya.',
+        });
+      }
+    };
+
+    const triggerSync = async () => {
+      const res = await syncOfflineQueue(handleSyncProgress);
+      if (res.remainingPending > 0 && !res.authPaused && res.nextRetryMs) {
+        scheduleNextBackoffSync(handleSyncProgress, res.nextRetryMs);
+      }
+    };
+
+    // Request persistent IndexedDB storage (protects against iOS Safari 7-day eviction)
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      void navigator.storage
+        .persist()
+        .then((granted) => setStoragePersisted(granted))
+        .catch(() => setStoragePersisted(null));
+    }
+
+    // Boot recovery: unstick orphaned 'syncing' orders, verify real connectivity & sync queue
+    const bootOfflineEngine = async () => {
+      await recoverStuckSyncingOrders().catch(() => 0);
+      await pruneSyncedOfflineOrders(7).catch(() => 0);
+      const state = await checkConnectivityNow();
+      if (state !== 'offline') {
+        const pendingCount = await db.offlineOrders.where('status').equals('pending').count().catch(() => 0);
+        if (pendingCount > 0) {
+          await triggerSync();
+        }
+      }
+    };
+    void bootOfflineEngine();
+
+    // Start resource-frugal heartbeat monitor (only pings /up while tab visible & pending/degraded)
+    const stopHeartbeat = startHeartbeatMonitor();
 
     const trySilentPrinterReconnect = async (notifyOnSuccess: boolean) => {
       if (
@@ -90,47 +161,53 @@ export function App() {
       }
     };
 
-    // Attempt silent auto-reconnect once on app boot / page refresh
     void trySilentPrinterReconnect(true);
 
-    // Retry silent auto-reconnect when returning to the tab / waking the tablet
-    const handleVisibilityChange = () => {
+    const handleVisibilityChange = async () => {
       if (document.visibilityState === 'visible') {
         void trySilentPrinterReconnect(false);
+        const pendingCount = await db.offlineOrders
+          .where('status')
+          .anyOf(['pending', 'syncing'])
+          .count()
+          .catch(() => 0);
+        const net = useUiStore.getState().networkState;
+        if (pendingCount > 0 || net !== 'online') {
+          const checked = await checkConnectivityNow();
+          if (checked !== 'offline' && pendingCount > 0) {
+            await triggerSync();
+          }
+        }
+      } else {
+        clearBackoffTimer();
       }
     };
 
     const handleOnline = async () => {
-      setOnline(true);
-      toast({ type: 'success', title: 'Koneksi kembali Online', message: 'Memeriksa antrean transaksi...' });
-      const res = await syncOfflineQueue((synced, failed) => {
-        if (synced > 0) {
-          toast({
-            type: 'success',
-            title: `${synced} transaksi tersinkron`,
-            message: 'Antrean offline berhasil masuk ke server.',
-          });
-        }
-        if (failed > 0) {
-          toast({
-            type: 'warning',
-            title: `${failed} antrean perlu ditinjau`,
-            message: 'Buka Pengaturan → Antrean Offline.',
-          });
-        }
-      });
-      if (res.synced > 0) {
-        queryClient.invalidateQueries({ queryKey: ['transactions'] });
-        queryClient.invalidateQueries({ queryKey: ['pos-bootstrap'] });
+      const checked = await checkConnectivityNow();
+      if (checked === 'offline') {
+        toast({
+          type: 'warning',
+          title: 'Jaringan terhubung tanpa internet',
+          message: 'Server belum dapat dijangkau — mode offline tetap aktif.',
+        });
+        return;
       }
+      toast({
+        type: 'success',
+        title: checked === 'degraded' ? 'Koneksi lambat' : 'Koneksi kembali Online',
+        message: 'Memeriksa antrean transaksi...',
+      });
+      await triggerSync();
     };
 
     const handleOffline = () => {
-      setOnline(false);
+      clearBackoffTimer();
+      setNetworkState('offline', new Date().toISOString());
       toast({
         type: 'warning',
         title: 'Mode Offline aktif',
-        message: 'Transaksi baru akan disimpan di perangkat dan disinkron saat sinyal pulih.',
+        message: 'Transaksi baru disimpan di perangkat & struk sementara tetap dapat dicetak.',
       });
     };
 
@@ -139,11 +216,13 @@ export function App() {
     window.addEventListener('offline', handleOffline);
     return () => {
       unsubPrinter();
+      stopHeartbeat();
+      clearBackoffTimer();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [setOnline, setPrinterStatus, toast]);
+  }, [setNetworkState, setStoragePersisted, setPrinterStatus, toast]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -213,6 +292,7 @@ export function App() {
         </Routes>
       </BrowserRouter>
       <ToastContainer />
+      <PwaUpdateBanner />
     </QueryClientProvider>
   );
 }

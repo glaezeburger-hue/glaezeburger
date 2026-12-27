@@ -106,10 +106,16 @@ export const posApi = {
 
   stock: (etag?: string | null) => apiRequestWithEtag<PosStockPayload>('/pos/stock', etag),
 
-  checkout: (payload: CheckoutPayload) =>
+  checkout: (
+    payload: CheckoutPayload,
+    options?: { branchId?: number | null; timeoutMs?: number; skipAuthRedirect?: boolean }
+  ) =>
     apiRequest<Transaction>('/pos/checkout', {
       method: 'POST',
       body: payload,
+      branchId: options?.branchId,
+      timeoutMs: options?.timeoutMs ?? 10_000,
+      skipAuthRedirect: options?.skipAuthRedirect,
       headers: { 'Idempotency-Key': payload.idempotency_key },
     }),
 

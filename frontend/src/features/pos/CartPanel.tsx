@@ -17,6 +17,7 @@ import { cn, formatRupiah } from '@/lib/format';
 import { useAuthStore } from '@/stores/authStore';
 import { getItemUnitPrice, useCartStore } from '@/stores/cartStore';
 import { useUiStore } from '@/stores/uiStore';
+import { canIncrementCartItem, type StockReservationPool } from './stockEngine';
 import { Button } from '@/components/ui/Button';
 
 const CHANNELS: Array<{ value: OrderChannel; label: string }> = [
@@ -30,9 +31,11 @@ const CHANNELS: Array<{ value: OrderChannel; label: string }> = [
 export function CartPanel({
   onProceedToPayment,
   onCloseDrawer,
+  stockPool,
 }: {
   onProceedToPayment: () => void;
   onCloseDrawer?: () => void;
+  stockPool?: StockReservationPool;
 }) {
   const activeBranch = useAuthStore((s) => s.activeBranch);
   const activeBranchId = useAuthStore((s) => s.activeBranchId);
@@ -191,6 +194,9 @@ export function CartPanel({
           <div className="divide-y divide-[#F1F5F9]">
             {items.map((item) => {
               const unitPrice = getItemUnitPrice(item);
+              const incCheck = stockPool
+                ? canIncrementCartItem(item, stockPool)
+                : { allowed: true, maxMore: 9999 };
               const subText = [
                 ...item.variations.map((v) => v.shortName || v.optionName),
                 ...item.addons.map((a) => (a.quantity > 1 ? `${a.quantity}x ${a.name}` : a.name)),
@@ -255,8 +261,20 @@ export function CartPanel({
                         </span>
                         <button
                           type="button"
-                          onClick={() => updateQty(item.signature, 1)}
-                          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0A56C8] text-white hover:bg-[#0844A0]"
+                          disabled={!incCheck.allowed}
+                          title={!incCheck.allowed ? incCheck.reason : 'Tambah'}
+                          onClick={() => {
+                            if (!incCheck.allowed) {
+                              toast({
+                                type: 'warning',
+                                title: 'Batas stok tercapai',
+                                message: incCheck.reason,
+                              });
+                              return;
+                            }
+                            updateQty(item.signature, 1);
+                          }}
+                          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0A56C8] text-white hover:bg-[#0844A0] disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]"
                           aria-label="Tambah"
                         >
                           <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
