@@ -13,9 +13,9 @@ class AuthenticationTest extends TestCase
 
     public function test_login_screen_can_be_rendered(): void
     {
-        $this->get('/login')->assertRedirect('/app/login');
+        $this->get('/login')->assertStatus(200);
 
-        $this->get('/login?legacy=1')->assertStatus(200);
+        $this->get('/login?legacy=1')->assertStatus(200)->assertSee('name="email"', false);
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void

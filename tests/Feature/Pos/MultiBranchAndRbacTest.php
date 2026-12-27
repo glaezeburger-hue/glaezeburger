@@ -38,7 +38,7 @@ class MultiBranchAndRbacTest extends TestCase
 
         $response = $this->actingAs($this->ownerB2)
             ->withSession(['current_branch_id' => $this->branch2->id])
-            ->get('/products?search=B-99');
+            ->get('/legacy/products?search=B-99');
 
         $response->assertOk();
         $response->assertDontSee($b1Only->name);

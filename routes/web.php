@@ -46,11 +46,24 @@ Route::get('/up', function () {
 
 // Primary entry point: redirect root directly to the new React 19 Offline-First SPA
 Route::get('/', function () {
-    return redirect('/app/pos');
+    return redirect('/pos');
 })->name('home');
 
-// New React 19 Offline-First SPA (served from public/spa/index.html, zero conflict with legacy Blade routes)
-Route::get('/app/{any?}', function () {
+// Serve PWA service worker with root scope permission (fallback for non-Caddy environments)
+Route::get('/sw.js', function () {
+    $swPath = public_path('spa/sw.js');
+    if (!is_file($swPath)) {
+        abort(404);
+    }
+    return response()->file($swPath, [
+        'Content-Type' => 'application/javascript; charset=UTF-8',
+        'Service-Worker-Allowed' => '/',
+        'Cache-Control' => 'no-cache, must-revalidate',
+    ]);
+})->name('spa.sw');
+
+// Helper to serve the compiled React 19 SPA shell
+$serveSpa = function () {
     $spaIndex = public_path('spa/index.html');
     if (!is_file($spaIndex)) {
         abort(404, 'SPA build belum tersedia. Jalankan npm --prefix frontend run build.');
@@ -59,15 +72,66 @@ Route::get('/app/{any?}', function () {
         'Content-Type' => 'text/html; charset=UTF-8',
         'Cache-Control' => 'no-cache, must-revalidate',
     ]);
-})->where('any', '.*')->name('spa.index');
+};
+
+// Backwards-compatibility redirect for old /app/* bookmarks and PWA shortcuts
+Route::get('/app/{any?}', function (\Illuminate\Http\Request $request, ?string $any = null) {
+    $target = '/' . ltrim($any ?: 'pos', '/');
+    $query = $request->getQueryString();
+    return redirect($query ? "{$target}?{$query}" : $target, 301);
+})->where('any', '.*')->name('spa.legacy-redirect');
+
+// Primary React 19 SPA routes at root URL (no /app prefix)
+Route::get('/{spaRoute}', $serveSpa)
+    ->where('spaRoute', 'pos|kds|orders|shift|vouchers|products|variations|addons|inventory|expenses|reports|users|branches|import|settings')
+    ->name('spa.page');
 
 Route::middleware(['auth', 'branch'])->group(function () {
+
+    // Legacy Blade UI fallback routes under /legacy/*
+    // Note: The 9 GET index routes overridden by the root React SPA keep their original
+    // route names here so legacy controllers & Blade views never throw RouteNotFoundException.
+    Route::prefix('legacy')->group(function () {
+        Route::middleware('role:super_owner')->group(function () {
+            Route::get('branches', [BranchController::class, 'index'])->name('branches.index');
+        });
+
+        Route::middleware('role:owner')->group(function () {
+            Route::get('dashboard', [DashboardController::class, 'index'])->name('legacy.dashboard');
+            Route::get('products', [ProductController::class, 'index'])->name('products.index');
+            Route::get('products/create', [ProductController::class, 'create'])->name('legacy.products.create');
+            Route::get('products/{product}', [ProductController::class, 'show'])->name('legacy.products.show');
+            Route::get('products/{product}/edit', [ProductController::class, 'edit'])->name('legacy.products.edit');
+            Route::get('categories', [CategoryController::class, 'index'])->name('legacy.categories.index');
+            Route::get('variations', [VariationController::class, 'index'])->name('variations.index');
+            Route::get('addons', [\App\Http\Controllers\AddonController::class, 'index'])->name('addons.index');
+            Route::get('transactions/import', [TransactionController::class, 'importForm'])->name('legacy.transactions.import');
+            Route::get('finance', [FinanceController::class, 'dashboard'])->name('legacy.finance.dashboard');
+            Route::get('finance/profit-loss', [FinanceController::class, 'profitLoss'])->name('legacy.finance.profit-loss');
+            Route::get('expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+            Route::get('wastages', [ExpenseController::class, 'wastageIndex'])->name('legacy.wastages.index');
+            Route::get('users', [UserController::class, 'index'])->name('admin.users.index');
+            Route::get('users/create', [UserController::class, 'create'])->name('legacy.users.create');
+            Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('legacy.users.edit');
+            Route::get('vouchers/create', [VoucherController::class, 'create'])->name('legacy.vouchers.create');
+            Route::get('vouchers/{voucher}/edit', [VoucherController::class, 'edit'])->name('legacy.vouchers.edit');
+        });
+
+        Route::middleware('role:owner,cashier,kitchen')->group(function () {
+            Route::get('pos', [PosController::class, 'index'])->name('pos.index');
+            Route::get('kds', [KdsController::class, 'index'])->name('kds.index');
+            Route::get('transactions', [TransactionController::class, 'index'])->name('legacy.transactions.index');
+            Route::get('raw-materials', [RawMaterialController::class, 'index'])->name('legacy.raw-materials.index');
+            Route::get('vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
+            Route::get('pos/shift', [CashRegisterController::class, 'index'])->name('legacy.pos.shift.index');
+        });
+    });
 
     // ==========================================
     // SUPER OWNER ONLY ROUTES (Branch Management)
     // ==========================================
     Route::middleware('role:super_owner')->group(function () {
-        Route::resource('branches', BranchController::class)->except(['show', 'edit']);
+        Route::resource('branches', BranchController::class)->except(['index', 'show', 'edit']);
         Route::post('branches/{branch}/toggle', [BranchController::class, 'toggleActive'])->name('branches.toggle');
     });
 
@@ -77,19 +141,19 @@ Route::middleware(['auth', 'branch'])->group(function () {
     Route::middleware('role:owner')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         
-        // Products
-        Route::resource('products', ProductController::class);
+        // Products (GET /products served by React SPA; mutations & sub-pages kept)
+        Route::resource('products', ProductController::class)->except(['index']);
         Route::post('products/{product}/toggle-active', [ProductController::class, 'toggleActive'])->name('products.toggle-active');
         Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate');
         
         // Categories
         Route::resource('categories', CategoryController::class)->only(['index', 'store']);
         
-        // Variations
-        Route::resource('variations', VariationController::class)->except(['create', 'edit', 'show']);
+        // Variations (GET /variations served by React SPA)
+        Route::resource('variations', VariationController::class)->except(['index', 'create', 'edit', 'show']);
 
-        // Add-ons
-        Route::resource('addons', \App\Http\Controllers\AddonController::class)->except(['create', 'edit', 'show']);
+        // Add-ons (GET /addons served by React SPA)
+        Route::resource('addons', \App\Http\Controllers\AddonController::class)->except(['index', 'create', 'edit', 'show']);
         Route::post('addons/sync-costs', [\App\Http\Controllers\AddonController::class, 'syncAllCosts'])->name('addons.sync-costs');
         
         // Transaction Management (Delete & Import)
@@ -101,8 +165,8 @@ Route::middleware(['auth', 'branch'])->group(function () {
         Route::get('finance', [FinanceController::class, 'dashboard'])->name('finance.dashboard');
         Route::get('finance/profit-loss', [FinanceController::class, 'profitLoss'])->name('finance.profit-loss');
 
-        // Expenses
-        Route::resource('expenses', ExpenseController::class)->except(['show', 'create', 'edit']);
+        // Expenses (GET /expenses served by React SPA)
+        Route::resource('expenses', ExpenseController::class)->except(['index', 'show', 'create', 'edit']);
 
         // Wastages
         Route::get('wastages', [ExpenseController::class, 'wastageIndex'])->name('wastages.index');
@@ -113,8 +177,8 @@ Route::middleware(['auth', 'branch'])->group(function () {
         Route::get('expense-categories', [ExpenseController::class, 'categories'])->name('expense-categories.index');
         Route::post('expense-categories', [ExpenseController::class, 'storeCategory'])->name('expense-categories.store');
 
-        // User Management
-        Route::resource('users', UserController::class)->names('admin.users');
+        // User Management (GET /users served by React SPA)
+        Route::resource('users', UserController::class)->except(['index'])->names('admin.users');
 
         // Vouchers (Mutations: owner & super_owner only)
         Route::resource('vouchers', VoucherController::class)->only(['create', 'store', 'edit', 'update', 'destroy']);
@@ -124,8 +188,7 @@ Route::middleware(['auth', 'branch'])->group(function () {
     // OWNER & STAFF ROUTES (Operations)
     // ==========================================
     Route::middleware('role:owner,cashier,kitchen')->group(function () {
-        // Point of Sale
-        Route::get('pos', [PosController::class, 'index'])->name('pos.index');
+        // Point of Sale (GET /pos served by React SPA)
         Route::post('pos/checkout', [TransactionController::class, 'store'])->name('pos.checkout');
         Route::post('pos/qris/generate', [PosController::class, 'generateQris'])->name('pos.qris.generate');
         Route::get('pos/refresh-stock', [PosController::class, 'refreshStock'])->name('pos.refresh-stock');
@@ -134,8 +197,7 @@ Route::middleware(['auth', 'branch'])->group(function () {
         Route::get('transactions/{transaction}/receipt-data', [TransactionController::class, 'receiptData'])->name('transactions.receipt-data');
         Route::patch('transactions/{transaction}/payment', [TransactionController::class, 'confirmPayment'])->name('transactions.payment.confirm');
 
-        // Kitchen Display System (KDS) - Unified
-        Route::get('kds', [KdsController::class, 'index'])->name('kds.index');
+        // Kitchen Display System (KDS) - Unified (GET /kds served by React SPA)
         Route::get('api/kds/orders', [KdsController::class, 'getPendingOrders']);
         Route::post('api/kds/orders/{transaction}/complete', [KdsController::class, 'markAsComplete']);
 
@@ -146,9 +208,6 @@ Route::middleware(['auth', 'branch'])->group(function () {
 
         // Raw Materials (Staff can add/update stock)
         Route::resource('raw-materials', RawMaterialController::class)->except(['create', 'edit', 'show']);
-
-        // Vouchers (Staff: view active list & validate in POS only)
-        Route::get('vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
 
         // Cash Register / Shift Management
         Route::get('pos/shift', [CashRegisterController::class, 'index'])->name('pos.shift.index');

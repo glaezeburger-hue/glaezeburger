@@ -9,16 +9,23 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AuthenticatedSessionController extends Controller
 {
     /**
-     * Display the login view (defaults to the new React SPA login unless ?legacy=1).
+     * Display the login view (defaults to the new React SPA login at /login unless ?legacy=1).
      */
-    public function create(Request $request): View|RedirectResponse
+    public function create(Request $request): View|RedirectResponse|BinaryFileResponse
     {
         if (!$request->boolean('legacy')) {
-            return redirect('/app/login');
+            $spaIndex = public_path('spa/index.html');
+            if (is_file($spaIndex)) {
+                return response()->file($spaIndex, [
+                    'Content-Type' => 'text/html; charset=UTF-8',
+                    'Cache-Control' => 'no-cache, must-revalidate',
+                ]);
+            }
         }
 
         return view('auth.login');

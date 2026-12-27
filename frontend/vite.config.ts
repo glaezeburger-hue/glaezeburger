@@ -10,6 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
+      scope: '/',
       includeAssets: ['favicon.svg'],
       manifest: {
         name: 'GLÆZE Burger POS',
@@ -19,8 +20,8 @@ export default defineConfig({
         background_color: '#F8FAFC',
         display: 'standalone',
         orientation: 'landscape',
-        start_url: '/app/pos',
-        scope: '/app/',
+        start_url: '/pos',
+        scope: '/',
         lang: 'id',
         icons: [
           {
@@ -38,8 +39,25 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         navigateFallback: '/spa/index.html',
-        navigateFallbackAllowlist: [/^\/app(\/|$)/],
-        navigateFallbackDenylist: [/^\/api\//, /^\/up$/, /^\/storage\//],
+        navigateFallbackAllowlist: [
+          /^\/$/,
+          /^\/(pos|kds|orders|shift|vouchers|products|variations|addons|inventory|expenses|reports|users|branches|import|settings|login)(\/|$)/,
+        ],
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/up$/,
+          /^\/storage\//,
+          /^\/legacy(\/|$)/,
+          /^\/dashboard(\/|$)/,
+          /^\/finance(\/|$)/,
+          /^\/raw-materials(\/|$)/,
+          /^\/transactions(\/|$)/,
+          /^\/pos\/shift(\/|$)/,
+          /^\/pos\/(checkout|qris|refresh-stock|vouchers)/,
+          /^\/spa\//,
+          /^\/build\//,
+          /^\/images\//,
+        ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {

@@ -15,6 +15,11 @@
 	root * /app/public
 	encode zstd br gzip
 
+	# Allow service worker served from /spa/sw.js to control the root "/" scope
+	@sw path /spa/sw.js /sw.js
+	header @sw Service-Worker-Allowed "/"
+	header @sw Cache-Control "no-cache, must-revalidate"
+
 	# Healthcheck / Laravel front-controller routing
 	php_server
 }
